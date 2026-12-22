@@ -7,6 +7,7 @@ Enables command-line, configuration, or viva live parameter modifications.
 from __future__ import annotations
 
 import copy
+import json
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
@@ -47,6 +48,8 @@ def validate_overrides(overrides: Dict[str, Any]) -> Dict[str, Any]:
             if not isinstance(v, dict):
                 raise ValueError(f"terrain_cost must be a dict, got {type(v)}")
             for t_name, cost in v.items():
+                if t_name not in {"road", "grass", "mud", "ford"}:
+                    raise ValueError(f"Unknown terrain: {t_name}")
                 if int(cost) <= 0:
                     raise ValueError(f"Terrain cost for {t_name} must be strictly positive (> 0 per D3/D15), got {cost}")
             cleaned["terrain_cost"] = {str(t): int(c) for t, c in v.items()}
@@ -123,6 +126,11 @@ def parse_cli_overrides(args: Sequence[str]) -> Dict[str, Any]:
                 raw[k] = []
             else:
                 raw[k] = [t.strip() for t in v.split(",") if t.strip()]
+        elif k == "terrain_cost":
+            if v.startswith("{"):
+                raw[k] = json.loads(v)
+            else:
+                raw[k] = dict(item.split(":", 1) for item in v.split(","))
         elif v.lower() == "true":
             raw[k] = True
         elif v.lower() == "false":
@@ -147,7 +155,9 @@ def apply_overrides(instance: Instance, overrides: Optional[Dict[str, Any]] = No
     inst_copy = copy.deepcopy(instance)
 
     for k, v in valid.items():
-        if hasattr(inst_copy, k):
+        if k == "terrain_cost":
+            inst_copy.terrain_cost.update(v)
+        elif hasattr(inst_copy, k):
             setattr(inst_copy, k, v)
 
     # If start is overridden, ensure valid bounds

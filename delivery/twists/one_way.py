@@ -59,6 +59,8 @@ class OneWayTwist(BaseTwist):
 
         # Target nodes that must remain strongly connected
         targets = [world.idx(*instance.start)] + [world.idx(*p) for p in instance.delivery_stops]
+        neighbors = world.neighbor_table.tolist()
+        allowed = self.allowed.tolist()
 
         # Deterministic RNG derived from instance seed
         seed = int(instance.seed) ^ 0x01E_04A
@@ -81,43 +83,43 @@ class OneWayTwist(BaseTwist):
 
             if direction_forward:
                 # Disallow v -> u
-                self.allowed[v, d_v] = False
-                if self._verify_reachability(targets, world):
+                allowed[v][d_v] = False
+                if self._verify_reachability(targets, neighbors, allowed):
                     self.directed_edges.append((u, v, d_u))
                     directed_count += 1
                 else:
                     # Revert
-                    self.allowed[v, d_v] = True
+                    allowed[v][d_v] = True
             else:
                 # Disallow u -> v
-                self.allowed[u, d_u] = False
-                if self._verify_reachability(targets, world):
+                allowed[u][d_u] = False
+                if self._verify_reachability(targets, neighbors, allowed):
                     self.directed_edges.append((v, u, d_v))
                     directed_count += 1
                 else:
                     # Revert
-                    self.allowed[u, d_u] = True
+                    allowed[u][d_u] = True
+        self.allowed = np.asarray(allowed, dtype=bool)
 
-    def _verify_reachability(self, targets: List[int], world: Any) -> bool:
-        """Verifies all target nodes can reach each other in directed graph."""
-        for src in targets:
-            visited = set()
-            queue = deque([src])
-            visited.add(src)
-
-            while queue:
+    def _verify_reachability(self, targets: List[int], neighbors: List[List[int]], allowed: List[List[bool]]) -> bool:
+        """Check reachability to and from the depot for all delivery stops."""
+        depot = targets[0]
+        for reverse in (False, True):
+            remaining = set(targets[1:]) - {depot}
+            visited = {depot}
+            queue = deque([depot])
+            while queue and remaining:
                 curr = queue.popleft()
-                for d in range(4):
-                    if self.allowed[curr, d]:
-                        nxt = world.neighbor_table[curr, d]
-                        if nxt != -1 and nxt not in visited:
-                            visited.add(nxt)
-                            queue.append(nxt)
-
-            # Check if all other targets were reached
-            for tgt in targets:
-                if tgt not in visited:
-                    return False
+                for direction, nxt in enumerate(neighbors[curr]):
+                    if nxt < 0 or nxt in visited:
+                        continue
+                    legal = allowed[nxt][OPPOSITE[direction]] if reverse else allowed[curr][direction]
+                    if legal:
+                        visited.add(nxt)
+                        remaining.discard(nxt)
+                        queue.append(nxt)
+            if remaining:
+                return False
         return True
 
     def is_action_legal(
@@ -142,10 +144,12 @@ class OneWayTwist(BaseTwist):
     ) -> List[Tuple[int, float]]:
         """Returns relaxed transitions where one-way restrictions are relaxed."""
         edges: List[Tuple[int, float]] = []
+        # A reverse edge still pays the entry cost of the original destination.
+        reverse_cost = float(world.cost_map[world.rc(node_flat)]) if reverse else None
         for d in range(4):
             v = world.neighbor_table[node_flat, d]
             if v != -1:
-                cost = float(world.move_cost_table[node_flat, d])
+                cost = reverse_cost if reverse_cost is not None else float(world.move_cost_table[node_flat, d])
                 edges.append((v, cost))
         return edges
 

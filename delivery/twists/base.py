@@ -51,13 +51,13 @@ class RelaxedGraph:
 
     def __init__(self, world: Any, stack: "TwistStack"):
         self.world = world
-        self.stack = stack
+        self.providers = tuple(twist for twist in stack.twists if isinstance(twist, RelaxationProvider))
 
     def get_edges(self, u: int, reverse: bool = False) -> List[Tuple[int, float]]:
         """Returns relaxed transitions from/to node u with lower-bound transition costs."""
         # Check if any enabled twist provides custom relaxed edges
-        for twist in self.stack.twists:
-            if twist.enabled and isinstance(twist, RelaxationProvider):
+        for twist in self.providers:
+            if twist.enabled:
                 return twist.get_relaxed_edges(u, self.world, reverse=reverse)
 
         # Default relaxed edges: base 4-connected grid transitions
@@ -80,7 +80,12 @@ class TwistStack:
     def __init__(self, twists: Sequence[Twist]):
         self.twists: List[Twist] = list(twists)
         self._validate_conflicts()
-        self._cache_state_layout()
+        self._transitions = tuple(twist for twist in self.twists if isinstance(twist, TransitionModifier))
+        self._costs = tuple(twist for twist in self.twists if isinstance(twist, CostModifier))
+        self._state_extensions = tuple(
+            twist for twist in self.twists if twist.enabled and isinstance(twist, StateExtension)
+        )
+        self.extra_names = tuple(name for twist in self._state_extensions for name in twist.extra_state_names())
 
     def _validate_conflicts(self) -> None:
         """Validates that enabled twists do not violate compatibility rules."""
@@ -89,19 +94,11 @@ class TwistStack:
         if len(enabled_names) < len([t for t in self.twists if t.enabled]):
             raise ValueError("Duplicate twists detected in TwistStack!")
 
-    def _cache_state_layout(self) -> None:
-        """Determines the ordered layout of extra state variables across all twists."""
-        self._extra_names: List[str] = []
-        for twist in self.twists:
-            if twist.enabled and isinstance(twist, StateExtension):
-                self._extra_names.extend(twist.extra_state_names())
-        self.extra_names: Tuple[str, ...] = tuple(self._extra_names)
-
     def initial_extra_state(self, world: Any) -> Tuple[Any, ...]:
         """Builds the combined initial extra state tuple."""
         extra: List[Any] = []
-        for twist in self.twists:
-            if twist.enabled and isinstance(twist, StateExtension):
+        for twist in self._state_extensions:
+            if twist.enabled:
                 extra.extend(twist.initial_extra_state(world))
         return tuple(extra)
 
@@ -123,10 +120,9 @@ class TwistStack:
     ) -> bool:
         """Checks if transition is permitted across all enabled transition modifiers."""
         extra_dict = self.unpack_extra(extra_tuple) if self.extra_names else {}
-        for twist in self.twists:
-            if twist.enabled and isinstance(twist, TransitionModifier):
-                if not twist.is_action_legal(from_pos, action_idx, to_pos, extra_dict, world):
-                    return False
+        for twist in self._transitions:
+            if twist.enabled and not twist.is_action_legal(from_pos, action_idx, to_pos, extra_dict, world):
+                return False
         return True
 
     def compute_step_cost(
@@ -141,8 +137,8 @@ class TwistStack:
         """Computes step cost after applying all active cost modifiers (must be > 0)."""
         extra_dict = self.unpack_extra(extra_tuple) if self.extra_names else {}
         cost = base_cost
-        for twist in self.twists:
-            if twist.enabled and isinstance(twist, CostModifier):
+        for twist in self._costs:
+            if twist.enabled:
                 cost = twist.modify_transition_cost(from_pos, action_idx, to_pos, cost, extra_dict, world)
         if cost <= 0:
             raise ValueError(f"Twist modified cost to non-positive value ({cost})! Violates D3/D15.")
@@ -160,8 +156,8 @@ class TwistStack:
         if not self.extra_names:
             return ()
         extra_dict = self.unpack_extra(extra_tuple)
-        for twist in self.twists:
-            if twist.enabled and isinstance(twist, StateExtension):
+        for twist in self._state_extensions:
+            if twist.enabled:
                 extra_dict = twist.update_extra_state(extra_dict, action_idx, from_pos, to_pos, world)
         return self.pack_extra(extra_dict)
 

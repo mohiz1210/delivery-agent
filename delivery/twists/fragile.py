@@ -38,7 +38,7 @@ class FragileParcelTwist(BaseTwist):
         return ("fragile_delivered",)
 
     def initial_extra_state(self, world: Any) -> Tuple[Any, ...]:
-        return (False,)
+        return (world.start == self.fragile_stop_pos,)
 
     def update_extra_state(
         self,
@@ -114,3 +114,37 @@ class FragileParcelTwist(BaseTwist):
         data = super().to_dict()
         data["fragile_stop"] = list(self.fragile_stop_pos)
         return data
+
+
+class ProtectedFragileParcelTwist(FragileParcelTwist):
+    """Allow a careful crossing at extra cost while the fragile parcel is onboard."""
+
+    crossing_cost = 8
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.name = "fragile_parcel_protected"
+        self.title = "Fragile Parcel with Protected Crossings"
+
+    def is_action_legal(self, from_pos, action_idx, to_pos, state_extra, world):
+        return True
+
+    def modify_transition_cost(self, from_pos, action_idx, to_pos, base_cost, state_extra, world):
+        if not state_extra.get("fragile_delivered", False) and world.grid[to_pos] in (2, 3):
+            return base_cost + self.crossing_cost
+        return base_cost
+
+    def get_tool_spec(self) -> Dict[str, Any]:
+        spec = super().get_tool_spec()
+        spec["description"] = "Checks fragile delivery status and the cost of protected mud or ford crossings."
+        return spec
+
+    def execute_tool(self, args, world, state) -> Dict[str, Any]:
+        status = super().execute_tool(args, world, state)
+        status["restricted_terrains"] = []
+        status["crossing_surcharge"] = 0 if status["fragile_delivered"] else self.crossing_cost
+        status["status"] = "Delivered" if status["fragile_delivered"] else "Protected crossings required"
+        return status
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {**super().to_dict(), "crossing_cost": self.crossing_cost}

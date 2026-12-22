@@ -12,6 +12,7 @@ import argparse
 import hashlib
 import importlib.metadata
 import json
+import shutil
 import subprocess
 import sys
 import time
@@ -95,8 +96,11 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     parser.add_argument(
         "--quick",
         action="store_true",
-        help="Run in fast quick-mode (3 scenarios, 4 games, isolated outputs under results/quick/).",
+        help="Run a three-scenario OEL preview in results/quick/oel/.",
     )
+    parser.add_argument("--extended", action="store_true", help="Run the original rival and dispatcher experiments.")
+    parser.add_argument("--project", action="store_true", help="Reproduce the semester project and its report.")
+    parser.add_argument("--project-settings", type=Path, help="Read the instructor's --project JSON output.")
     parser.add_argument(
         "--only",
         type=str,
@@ -268,20 +272,13 @@ def run_pipeline(
         manifest["artifact_hashes"] = _collect_artifact_hashes(results_dir)
         manifest["has_failures"] = len(failed_or_skipped) > 0
 
-        # Always write results/MANIFEST.json (and results/quick/MANIFEST.json in quick mode)
-        official_manifest_path = PROJECT_ROOT / "results" / "MANIFEST.json"
-        official_manifest_path.parent.mkdir(parents=True, exist_ok=True)
-        with open(official_manifest_path, "w", encoding="utf-8") as f:
+        manifest_path = results_dir / "MANIFEST.json"
+        with manifest_path.open("w", encoding="utf-8") as f:
             json.dump(manifest, f, indent=2)
-
-        if quick:
-            quick_manifest_path = results_dir / "MANIFEST.json"
-            with open(quick_manifest_path, "w", encoding="utf-8") as f:
-                json.dump(manifest, f, indent=2)
 
         print("-" * 78)
         print(f"Reproduction complete in {manifest['total_duration_seconds']}s.")
-        print(f"Manifest written to: {official_manifest_path.relative_to(PROJECT_ROOT)}")
+        print(f"Manifest written to: {manifest_path.relative_to(PROJECT_ROOT)}")
         return manifest
     finally:
         set_quick_mode(False)
@@ -290,6 +287,29 @@ def run_pipeline(
 def main(argv: Optional[List[str]] = None) -> None:
     args = parse_args(argv)
     try:
+        if args.project:
+            from delivery.control.benchmark import run_project
+            from delivery.overrides import parse_cli_overrides
+
+            output = PROJECT_ROOT / "results" / ("quick/project" if args.quick else "project")
+            client = None
+            if args.llm_mode == "live":
+                from delivery.llm.client import OpenAICompatibleClient
+                client = OpenAICompatibleClient()
+            run_project(output, quick=args.quick, settings_path=args.project_settings,
+                        overrides=parse_cli_overrides(args.overrides), client=client)
+            if not args.quick and not args.overrides and args.project_settings is None:
+                shutil.copyfile(output / "report.pdf", PROJECT_ROOT / "report" / "semester_project.pdf")
+            return
+        if not (args.extended or args.only or args.inject_failure):
+            from delivery.experiments.oel import run_oel
+            from delivery.overrides import parse_cli_overrides
+
+            output = PROJECT_ROOT / "results" / ("quick/oel" if args.quick else "oel")
+            run_oel(output, quick=args.quick, overrides=parse_cli_overrides(args.overrides))
+            if not args.quick and not args.overrides:
+                shutil.copyfile(output / "report.pdf", PROJECT_ROOT / "report" / "oel.pdf")
+            return
         manifest = run_pipeline(
             quick=args.quick,
             only=args.only,

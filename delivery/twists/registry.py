@@ -10,7 +10,7 @@ from typing import Any, Dict, List, Optional, Type, Union
 
 from delivery.twists.base import BaseTwist, TwistStack
 from delivery.twists.fog import FogTwist
-from delivery.twists.fragile import FragileParcelTwist
+from delivery.twists.fragile import FragileParcelTwist, ProtectedFragileParcelTwist
 from delivery.twists.one_way import OneWayTwist
 from delivery.twists.stubs import (
     FuelCapacityTwist,
@@ -31,6 +31,7 @@ TWIST_REGISTRY: Dict[str, Type[BaseTwist]] = {
     "wind_drift": WindDriftTwist,
     "rival_steals_parcels": RivalStealsParcelsTwist,
     "fragile_parcel": FragileParcelTwist,
+    "fragile_parcel_protected": ProtectedFragileParcelTwist,
 }
 
 
@@ -85,6 +86,9 @@ def build_twist_stack(
         for extra in extra_twists:
             if extra not in names_to_load:
                 names_to_load.append(extra)
+
+    if {"fragile_parcel", "fragile_parcel_protected"}.issubset(names_to_load):
+        raise ValueError("Select either strict fragile handling or protected crossings.")
 
     twists: List[BaseTwist] = []
     for name in names_to_load:

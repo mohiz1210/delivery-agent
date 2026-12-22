@@ -68,6 +68,23 @@ def test_hybrid_with_slip_counts_slip_replans():
     assert agent.replan_counts.initial_plan == 1
 
 
+def test_fog_search_uses_only_observed_terrain_and_directions():
+    inst = make_hybrid_instance(n=8, twists=["fog_partial_observability", "one_way_streets"])
+    inst.grid[0, 6] = -1
+    world = GridWorld(inst)
+    twists = build_twist_stack(inst, world)
+    env = DeliveryEnv(world, twists)
+    agent = HybridAgent(inst, world, twists)
+    percept = env.get_percept()
+    forecast, forecast_world, forecast_twists = agent._build_planning_world(percept)
+
+    assert forecast.grid[0, 6] == 0
+    assert forecast.grid[3, 3] == -1
+    directions = next(t for t in forecast_twists.twists if t.name == "one_way_streets")
+    observed = percept["observed_directions"]
+    assert np.array_equal(directions.allowed, observed & (forecast_world.neighbor_table >= 0))
+
+
 def test_hybrid_with_rival_triggers_tactical_alphabeta_and_replays_legally():
     inst = make_hybrid_instance(n=8, slip_p=0.0)
     world = GridWorld(inst)

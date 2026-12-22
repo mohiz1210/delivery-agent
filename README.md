@@ -1,22 +1,33 @@
 # CS-370 AI Open Ended Lab: Autonomous Delivery Agent
 
 **Group Stamp:** `Muhammad Waleed Ahmed (513303) | Ahmad Raza (522356) | Ali Hamza (514549)`  
-**Canonical Instance:** `432382d9` (22×22 grid, 5 delivery stops, `chaser` rival at depth 6, slip `p=0.23`, twists: `fog_partial_observability`, `one_way_streets`, approved 3rd twist: `fragile_parcel`)
+**Canonical Instance:** `432382d9` (22×22 grid, five delivery stops, assigned twists `fog_partial_observability` and `one_way_streets`)
 
-Autonomous delivery agent operating in a 2D grid city under terrain costs, stochastic slip dynamics, dynamic city twists, adversarial rival pursuit (`chaser`), and an LLM-based natural-language dispatcher.
+This repository includes the three-page **Modelling and Route Planning** OEL and the extended semester-project experiments. The OEL report is [report/oel.pdf](report/oel.pdf).
+
+## Smart City Delivery Control Tower
+
+Run the semester-project experiments with `python run_all.py --project`. The command generates the report, figures, tables, validated dispatcher traces and the normal-day replay under `results/project/`. The submission copy is [report/semester_project.pdf](report/semester_project.pdf). Use `--quick` for a reduced preview or `--set slip_probability=0.0` for a viva parameter change.
+
+The attached instructor generator is archived separately at `instructor/oel_instance.py`. Running `python instructor/oel_instance.py --project 513303 522356 514549` reproduces the extension for city `432382d9`. The project runner loads that same extension by default. To use exported JSON, pass `--project-settings PATH`. The original OEL generator remains available at the repository root.
+
+Start the Streamlit application with `streamlit run delivery/ui/app.py` and open **4. Control Tower**. Run a normal day, then select **All assigned disruptions** to see the closure, rush parcels and breakdown trigger revised schedules. Select a trip to replay the courier and rival, or ask the dispatcher “Is the east corridor risky now?” and “Deliver stop 3 first.” Offline mode requires no API key. **Live model** and `python run_all.py --project --llm-mode live` use the configured OpenAI-compatible provider.
+
+The assigned instance has 60 daily parcels, 134 stress-test parcels, four vehicles of capacity four, eight slots and two charging bays. Each reserved vehicle can reload between successive trips inside its slot. Route templates are checked against OEL travel costs before they become available to the CSP. The experiments report any unresolved demand after disruptions, rather than silently extending time windows.
+
+For the live demonstration, spend about two minutes on a normal day and trip replay, two minutes on the three disruptions and revised schedule, and one minute on the risk or routing dispatcher. In the technical walkthrough, show the OEL route interface, one CSP domain, a Bayesian evidence query, and the paired configuration results.
 
 ---
 
 ## 1. Environment Setup & Installation
 
 ### Prerequisites
-- **Python:** $\ge 3.11$ (tested on Python `3.12.3`, Windows 11 x86_64)
+- **Python:** Use Python 3.12 with the pinned requirements.
 - **Package manager:** `uv` (recommended) or standard `python` + `pip`
 
 ### Recommended Setup (`uv`)
 ```bash
-uv venv .venv --python 3.12
-uv pip install -r requirements.txt -c constraints.txt
+uv sync --locked --python 3.12
 ```
 
 ### Standard `pip` Setup
@@ -54,29 +65,25 @@ Inspect the canonical instance, certify feasibility, or run a live-parameter ove
 ```bash
 python -m delivery.cli instance
 python -m delivery.cli certify
-python -m delivery.cli plan --algo astar --heuristic own
-python -m delivery.cli rerun --algo astar --heuristic own --set slip_probability=0.0
+python -m delivery.cli plan --oel --algo astar --heuristic own
+python -m delivery.cli rerun --oel --algo astar --set terrain_cost=road:5 --json
+python -m delivery.cli rerun --oel --algo astar --set "delivery_stops=5,15;16,1;15,12;9,7" --json
 ```
 
 ---
 
 ## 3. One-Command Reproduction Pipeline
 
-`run_all.py` executes all 13 dependency-ordered stages (`partA_benchmark`, `partA_reflex`, `partB_heuristics`, `partB_inadmissible`, `partB_ids_memory`, `partB_six_algorithms`, `partC_pruning`, `partC_slip`, `partC_games`, `partD`, `ablation`, `failure`, `numbers`) and writes `results/MANIFEST.json`.
-
 ```bash
-# Quick validation mode (~3.7 min): 3-5 scenarios, 4 games, isolated under results/quick/
-python run_all.py --quick
-
-# Full official reproduction mode (writes results/tables/, results/figures/, results/numbers.json, report/generated_numbers.tex)
 python run_all.py
+python run_all.py --quick
 ```
 
-Useful flags: `--only STAGE1,STAGE2`, `--fresh` (bypass cache), `--llm-mode {replay,live}` (default `replay` for offline determinism), `--workers N` (serial default `1`).
+The default run benchmarks all six algorithms on the canonical city and 20 additional CMS-seeded scenarios, tests consistency, compares heuristic baselines, runs the memory-budget and ablation experiments, and generates the report. It uses no API keys. Tables, plots, raw measurements and the generated report go in `results/oel/`. A default full run also refreshes `report/oel.pdf`. The three-scenario preview writes to `results/quick/oel/`.
 
-### Quick vs. Full Outputs (D19)
-- **Quick mode (`--quick`)** outputs are strictly isolated under `results/quick/` (`results/quick/tables/`, `results/quick/figures/`, `results/quick/numbers.json`, `results/quick/MANIFEST.json`) and **never** overwrite official full-mode results or `report/generated_numbers.tex`.
-- **Full mode** outputs live in `results/tables/`, `results/figures/`, `results/numbers.json`, and `report/generated_numbers.tex`, and are the sole source for the final IEEE report.
+All six algorithms share a deterministic, fully revealed benchmark graph. The report also records an online run where the courier only plans with observed cells and estimated terrain outside its view. The original strict fragile-parcel rule is infeasible on the seeded city. The OEL configuration runs a protected-crossing variant with a surcharge before delivery. Its instructor approval is pending. See [the twist proposal](docs/third_twist.md).
+
+The extended rival and dispatcher pipeline is available via `python run_all.py --extended`. Use `--only STAGE1,STAGE2` for individual extended stages. The dispatcher requires a matching local replay cache or a configured live provider via `--llm-mode live`.
 
 ---
 
@@ -103,7 +110,7 @@ python oel_instance.py 513303 522356 514549
 python -m delivery.cli instance --cms 513303 522356 514549 --save
 ```
 
-**Brief vs. Script Discrepancy (D14):** The 4-page assignment brief states 4–6 delivery stops, whereas the unmodified `oel_instance.py` generates 3–6 stops (`1 + rng.integers(3, 7)` picks minus start). Our implementation supports the full 3–6 range without altering `oel_instance.py`; our generated canonical instance (`432382d9`) contains **5** delivery stops.
+The brief lists 4–6 delivery stops. The instructor script can generate 3–6, and the canonical instance has five. The scenario experiments support the generator’s full range.
 
 ---
 
@@ -117,7 +124,7 @@ python -m delivery.cli instance --cms 513303 522356 514549 --save
 - `tests/`: Unit, integration, contract, UI, and clean-clone reproducibility tests.
 - `docs/`: Technical specs (`transition_model.md`, `decisions.md`, `source_audit.md`, `viva_live_changes.md`, `failure_analysis.md`).
 - `results/`: Stamped official tables, figures, `numbers.json`, and `MANIFEST.json`.
-- `report/`: IEEE format report source, `stamp.tex`, and `generated_numbers.tex`.
+- `report/oel.pdf`: Submission report for the route-planning OEL. The extended project retains its LaTeX and Word reports in `report/`.
 
 ---
 

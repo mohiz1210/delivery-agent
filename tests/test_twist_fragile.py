@@ -4,9 +4,32 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
-from delivery.instance import load_instance
+from delivery.instance import get_oel_instance, load_instance
+from delivery.search.problem import DeliveryProblem
+from delivery.search.ucs import uniform_cost_search
 from delivery.twists.fragile import FragileParcelTwist
 from delivery.world.grid import GridWorld
+
+
+def test_protected_crossings_keep_the_canonical_city_solvable():
+    problem = DeliveryProblem(get_oel_instance())
+    result = uniform_cost_search(problem)
+    assert result.plan is not None
+
+    state = problem.initial_state()
+    protected_crossings = 0
+    for action in result.plan:
+        successor, cost = problem.successor(state, action)
+        destination = successor[:2]
+        surcharge = cost - problem.world.cost_map[destination]
+        if not state[3][0] and problem.world.grid[destination] in (2, 3):
+            assert surcharge == 8
+            protected_crossings += 1
+        else:
+            assert surcharge == 0
+        state = successor
+    assert protected_crossings > 0
+    assert problem.is_goal(state)
 
 
 def test_fragile_parcel_initialization():

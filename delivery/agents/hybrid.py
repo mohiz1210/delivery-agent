@@ -11,7 +11,8 @@ Combines:
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from copy import copy
+from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import numpy as np
@@ -27,6 +28,7 @@ from delivery.search.astar import astar_search
 from delivery.search.core import Limits, SearchStatus
 from delivery.search.problem import ACTION_DELTAS, NORTH, EAST, SOUTH, WEST, WAIT, DeliveryProblem
 from delivery.twists.base import TwistStack
+from delivery.twists.one_way import OneWayTwist
 from delivery.twists.registry import build_twist_stack
 from delivery.world.distance import distance_field
 from delivery.world.grid import GridWorld
@@ -117,6 +119,7 @@ class HybridAgent(Agent):
         self.replan_counts = ReplanCounts()
         self.tactical_moves: int = 0
         self.strategic_moves: int = 0
+        self.planned_visible_count = 0
 
     def reset(self) -> None:
         self.plan_actions = []
@@ -128,42 +131,30 @@ class HybridAgent(Agent):
         self.replan_counts = ReplanCounts()
         self.tactical_moves = 0
         self.strategic_moves = 0
+        self.planned_visible_count = 0
 
     def _build_planning_world(self, percept: Dict[str, Any]) -> Tuple[Instance, GridWorld, TwistStack]:
         """Builds a planning GridWorld reflecting Fog discoveries if partially observable."""
         if not percept.get("is_partially_observable", False):
             return self.instance, self.world, self.twists
 
-        opt_cost = percept.get("optimistic_cost_map")
-        disc_mask = percept.get("discovered_mask")
-        if opt_cost is None or disc_mask is None:
-            return self.instance, self.world, self.twists
-
-        # Update grid copy with discovered obstacles (-1 where optimistic_cost_map is inf)
-        new_grid = self.instance.grid.copy()
-        for r in range(self.instance.n):
-            for c in range(self.instance.n):
-                if disc_mask[r, c] and np.isinf(opt_cost[r, c]):
-                    new_grid[r, c] = -1
-
-        plan_inst = Instance(
-            id=self.instance.id,
-            n=self.instance.n,
-            grid=new_grid,
-            terrain_cost=dict(self.instance.terrain_cost),
-            obstacle_density=self.instance.obstacle_density,
+        terrain = percept["observed_terrain"]
+        cheapest = self.world.terrain_cost_lookup.argmin()
+        plan_inst = replace(
+            self.instance,
+            grid=np.where(terrain == -2, cheapest, terrain),
             start=percept["agent_pos"],
-            delivery_stops=list(self.instance.delivery_stops),
-            adversary=self.instance.adversary,
             slip_probability=0.0,
-            adversary_search_depth=self.instance.adversary_search_depth,
-            twists=list(self.instance.twists),
-            seed=self.instance.seed,
-            cms_ids=list(self.instance.cms_ids),
         )
         plan_world = GridWorld(plan_inst)
-        plan_twists = build_twist_stack(plan_inst, plan_world)
-        return plan_inst, plan_world, plan_twists
+        plan_twists = []
+        for twist in self.twists.twists:
+            if isinstance(twist, OneWayTwist) and twist.enabled:
+                twist = copy(twist)
+                twist.allowed = percept["observed_directions"] & (plan_world.neighbor_table >= 0)
+            plan_twists.append(twist)
+        self.planned_visible_count = int(np.count_nonzero(percept["discovered_mask"]))
+        return plan_inst, plan_world, TwistStack(plan_twists)
 
     def _replan_strategic(self, percept: Dict[str, Any]) -> None:
         """Runs A* with CombinedMSTHeuristic from current state."""
@@ -174,10 +165,7 @@ class HybridAgent(Agent):
         problem = DeliveryProblem(plan_inst, world=plan_world, twist_stack=plan_twists)
 
         # Override initial state to current pos & delivered_mask & extra_state
-        extra_tuple = tuple(percept.get("extra", {}).values()) if percept.get("extra") else plan_twists.initial_extra_state(plan_world)
-        # Ensure extra_tuple matches TwistStack length
-        if len(extra_tuple) != len(plan_twists.extra_names):
-            extra_tuple = plan_twists.initial_extra_state(plan_world)
+        extra_tuple = plan_twists.pack_extra(percept["extra"])
 
         curr_state = (pos[0], pos[1], mask, extra_tuple)
         problem.initial_state = lambda: curr_state  # type: ignore
@@ -192,18 +180,6 @@ class HybridAgent(Agent):
             self.plan_actions = []
             self.plan_positions = []
             self.plan_idx = 0
-
-    def _check_planned_path_blocked_by_fog(self, percept: Dict[str, Any]) -> bool:
-        if not percept.get("is_partially_observable", False):
-            return False
-        opt_cost = percept.get("optimistic_cost_map")
-        disc_mask = percept.get("discovered_mask")
-        if opt_cost is None or disc_mask is None:
-            return False
-        for pos in self.plan_positions[self.plan_idx + 1 :]:
-            if disc_mask[pos] and np.isinf(opt_cost[pos]):
-                return True
-        return False
 
     def choose_action(self, percept: Dict[str, Any]) -> Tuple[int, str]:
         pos = percept["agent_pos"]
@@ -268,7 +244,9 @@ class HybridAgent(Agent):
             self.replan_counts.slip += 1
             trigger_reason = "slip"
             need_replan = True
-        elif self._check_planned_path_blocked_by_fog(percept):
+        elif percept.get("is_partially_observable") and (
+            np.count_nonzero(percept["discovered_mask"]) > self.planned_visible_count
+        ):
             self.replan_counts.fog_discovery += 1
             trigger_reason = "fog_discovery"
             need_replan = True

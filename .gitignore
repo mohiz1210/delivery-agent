@@ -20,6 +20,8 @@ results/raw/
 results/cache/
 results/logs/
 results/quick/
+results/oel/
+results/project/
 results/llm_cache.jsonl
 
 # Report build artifacts

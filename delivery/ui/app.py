@@ -18,8 +18,9 @@ if _PROJECT_ROOT not in sys.path:
 import matplotlib.pyplot as plt
 import streamlit as st
 
+from delivery.control.dashboard import control_tower
 from delivery.instance import get_canonical_instance
-from delivery.stamp import STAMP, ui_footer, ui_header
+from delivery.stamp import ui_footer, ui_header
 from delivery.ui.backend import (
     UISimSession,
     build_configured_instance,
@@ -32,6 +33,7 @@ from delivery.ui.backend import (
 )
 
 st.set_page_config(page_title="CS-370 Delivery Agent", layout="wide")
+DISPLAY_NAMES = "Abdul Mohiz | Ammar Hassan | Alyan Khan"
 
 
 def _init_session_state() -> None:
@@ -49,7 +51,7 @@ def _init_session_state() -> None:
 
 def main() -> None:
     _init_session_state()
-    ui_header(st)
+    ui_header(st, text=DISPLAY_NAMES)
     st.title("Autonomous Delivery Agent under Uncertainty & Competition")
 
     base_inst = get_canonical_instance()
@@ -102,7 +104,7 @@ def main() -> None:
         )
     except ValueError as err:
         st.error(f"Invalid override configuration: {err}")
-        ui_footer(st)
+        ui_footer(st, text=DISPLAY_NAMES)
         return
 
     cfg = {
@@ -119,10 +121,12 @@ def main() -> None:
     cfg_hash = compute_config_hash(cfg)
 
     # Tabs (every tab renders stamp)
-    tab_plan, tab_game, tab_llm = st.tabs(["1. Planning & Execution", "2. Rival Game", "3. LLM Dispatcher"])
+    tab_plan, tab_game, tab_llm, tab_tower = st.tabs(
+        ["1. Planning & Execution", "2. Rival Game", "3. LLM Dispatcher", "4. Control Tower"]
+    )
 
     with tab_plan:
-        st.caption(f"Tab Stamp: {STAMP}")
+        st.caption(f"Tab Stamp: {DISPLAY_NAMES}")
 
         # Invalidate stale sim session when sidebar config changes
         if st.session_state["sim_config_hash"] != cfg_hash:
@@ -142,10 +146,13 @@ def main() -> None:
                     trajectory=sim_sess.trajectory,
                     delivered_mask=sim_sess.env.delivered_mask,
                     title=f"Live Execution ({inst.id} | Step {sim_sess.env.step_count})",
+                    stamp_text=DISPLAY_NAMES,
                 )
             else:
                 traj = plan_data["trajectory"] if plan_data else None
-                fig = render_map_figure(inst, agent_pos=inst.start, trajectory=traj, title=f"Map ({inst.id})")
+                fig = render_map_figure(
+                    inst, agent_pos=inst.start, trajectory=traj, title=f"Map ({inst.id})", stamp_text=DISPLAY_NAMES
+                )
             map_placeholder.pyplot(fig)
 
         with col_info:
@@ -199,6 +206,7 @@ def main() -> None:
                         trajectory=s.trajectory,
                         delivered_mask=s.env.delivered_mask,
                         title=f"Live Execution ({inst.id} | Step {s.env.step_count})",
+                        stamp_text=DISPLAY_NAMES,
                     )
                     map_placeholder.pyplot(live_fig)
                     plt.close(live_fig)
@@ -224,7 +232,7 @@ def main() -> None:
                     sim_log_placeholder.dataframe(sim_sess.event_log[-10:], use_container_width=True)
 
     with tab_game:
-        st.caption(f"Tab Stamp: {STAMP}")
+        st.caption(f"Tab Stamp: {DISPLAY_NAMES}")
         g_col1, g_col2 = st.columns([1.2, 1.0])
         with g_col1:
             game_map_placeholder = st.empty()
@@ -244,6 +252,7 @@ def main() -> None:
                         trajectory=traj,
                         delivered_mask=env.delivered_mask,
                         title=f"Live Rival Game (Step {env.step_count} | Cost {env.total_cost:.1f})",
+                        stamp_text=DISPLAY_NAMES,
                     )
                     game_map_placeholder.pyplot(g_live_fig)
                     plt.close(g_live_fig)
@@ -280,6 +289,7 @@ def main() -> None:
                     trajectory=g_res["trajectory"],
                     delivered_mask=g_res["delivered_mask"],
                     title=f"Rival Game Replay ({g_res['outcome']})",
+                    stamp_text=DISPLAY_NAMES,
                 )
                 game_map_placeholder.pyplot(g_fig)
                 plt.close(g_fig)
@@ -287,7 +297,7 @@ def main() -> None:
                 game_map_placeholder.info("Click 'Play Full Game vs Chaser' to watch a live adversarial episode.")
 
     with tab_llm:
-        st.caption(f"Tab Stamp: {STAMP}")
+        st.caption(f"Tab Stamp: {DISPLAY_NAMES}")
         p_status = get_provider_status()
         st.info(
             f"**Provider:** `{p_status['provider']}` | **Model:** `{p_status['model']}` | "
@@ -325,7 +335,10 @@ def main() -> None:
                 st.subheader("Sense–Reason–Action Trace")
                 st.json(l_res["steps"])
 
-    ui_footer(st)
+    with tab_tower:
+        control_tower(st, base_inst, DISPLAY_NAMES, slip_p)
+
+    ui_footer(st, text=DISPLAY_NAMES)
 
 
 if __name__ == "__main__":

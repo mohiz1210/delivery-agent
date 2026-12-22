@@ -10,7 +10,7 @@ import hashlib
 import json
 import os
 import sys
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -223,3 +223,9 @@ def get_canonical_instance() -> Instance:
     instance = load_instance(ids)
     save_instance(instance, target_dir)
     return instance
+
+
+def get_oel_instance() -> Instance:
+    """Build the route-planning configuration without changing the generated city."""
+    instance = get_canonical_instance()
+    return replace(instance, twists=[*instance.twists, "fragile_parcel_protected"])

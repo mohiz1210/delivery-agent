@@ -15,7 +15,7 @@ from typing import Any, Dict, List, Optional
 from delivery.certificate import FeasibilityCertificate, FeasibilityStatus, certify_feasibility
 from delivery.heuristics.base import ZeroHeuristic
 from delivery.heuristics.baselines import ManhattanNearestStopHeuristic, MaxRelaxedDistanceHeuristic
-from delivery.instance import get_canonical_instance, load_instance, save_instance
+from delivery.instance import get_canonical_instance, get_oel_instance, load_instance, save_instance
 from delivery.overrides import parse_cli_overrides, apply_overrides
 from delivery.search.astar import astar_search
 from delivery.search.bfs import breadth_first_search
@@ -25,7 +25,7 @@ from delivery.search.greedy import greedy_best_first_search
 from delivery.search.ids import iterative_deepening_search
 from delivery.search.problem import ACTION_NAMES, DeliveryProblem
 from delivery.search.ucs import uniform_cost_search
-from delivery.stamp import banner, print_stamped_table
+from delivery.stamp import STAMP, banner, print_stamped_table
 from delivery.twists.registry import build_twist_stack
 from delivery.viz.render import render_grid_world
 from delivery.world.grid import GridWorld
@@ -61,7 +61,7 @@ def cmd_plan(args):
     print(banner(f"OFFLINE SEARCH PLANNER: {args.algo.upper()}"))
 
     # Load canonical instance and apply CLI overrides if any
-    inst = get_canonical_instance()
+    inst = get_oel_instance() if getattr(args, "oel", False) else get_canonical_instance()
     if args.set:
         overrides = parse_cli_overrides(args.set)
         inst = apply_overrides(inst, overrides)
@@ -86,7 +86,7 @@ def cmd_plan(args):
         if h_name == "zero":
             heuristic = ZeroHeuristic()
         elif h_name == "b1":
-            heuristic = ManhattanNearestStopHeuristic()
+            heuristic = ManhattanNearestStopHeuristic(min(inst.terrain_cost.values()))
         elif h_name == "b2":
             heuristic = MaxRelaxedDistanceHeuristic(problem)
         elif h_name == "own":
@@ -179,7 +179,7 @@ def cmd_rerun(args):
     """Lightweight override-and-rerun parity command matching UI backend."""
     from delivery.ui.backend import run_ui_plan
 
-    inst = get_canonical_instance()
+    inst = get_oel_instance() if getattr(args, "oel", False) else get_canonical_instance()
     if args.set:
         overrides = parse_cli_overrides(args.set)
         inst = apply_overrides(inst, overrides)
@@ -191,7 +191,7 @@ def cmd_rerun(args):
         depth_limit=args.depth_limit,
     )
     if args.json:
-        print(json.dumps(res, indent=2))
+        print(json.dumps({**res, "stamp": STAMP}, indent=2))
         return
 
     print(banner(f"LIVE-CHANGE RERUN: {args.algo.upper()}"))
@@ -222,6 +222,7 @@ def main():
     plan_parser.add_argument("--heuristic", choices=["zero", "b1", "b2", "own"], default="b2", help="Heuristic function.")
     plan_parser.add_argument("--set", nargs="*", help="Key=value overrides (e.g. --set slip_probability=0.0).")
     plan_parser.add_argument("--depth-limit", type=int, default=100, help="Depth limit for DLS and IDS.")
+    plan_parser.add_argument("--oel", action="store_true", help="Enable the protected-crossing OEL configuration.")
     plan_parser.add_argument("--max-expanded", type=int, default=2_000_000, help="Max expanded nodes limit.")
     plan_parser.add_argument("--max-time", type=float, default=60.0, help="Max execution time in seconds.")
     plan_parser.add_argument("--max-stored", type=int, default=None, help="Max stored records limit.")
@@ -240,6 +241,7 @@ def main():
     rerun_parser.add_argument("--algo", choices=["bfs", "ucs", "dls", "ids", "greedy", "astar"], default="astar")
     rerun_parser.add_argument("--heuristic", choices=["zero", "b1", "b2", "own"], default="own")
     rerun_parser.add_argument("--depth-limit", type=int, default=80)
+    rerun_parser.add_argument("--oel", action="store_true", help="Enable the protected-crossing OEL configuration.")
     rerun_parser.add_argument("--set", nargs="*", help="Key=value overrides.")
     rerun_parser.add_argument("--json", action="store_true", help="Output JSON.")
     rerun_parser.set_defaults(func=cmd_rerun)

@@ -1,5 +1,11 @@
 # Third Twist Proposal: Fragile Parcel
 
+## Protected crossings for the route-planning OEL
+
+One parcel, bound for the first delivery stop, must travel in protective handling mode when the courier enters mud or ford. Before that parcel is delivered, each such move adds eight units to its normal terrain entry cost. After delivery, standard entry costs resume. The parcel's delivery state therefore changes the search and simulation cost functions. The group must confirm instructor approval and uniqueness of this revised rule before submission.
+
+The strict version below prevents any route on the canonical city. The depot's road/grass component contains no delivery stop even when one-way directions are relaxed. The implementation preserves both variants as `fragile_parcel` and `fragile_parcel_protected`.
+
 **Status:** Formally Approved (Confirmed by User in A2 / M2.5)  
 **Assigned Group Members:** Muhammad Waleed Ahmed (513303), Ahmad Raza (522356), Ali Hamza (514549)  
 **Milestone:** M0.2 / M2.5

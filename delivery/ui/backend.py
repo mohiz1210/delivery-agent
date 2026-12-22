@@ -85,7 +85,7 @@ def run_ui_plan(
         if h_l == "zero":
             h_obj = ZeroHeuristic()
         elif h_l == "b1":
-            h_obj = ManhattanNearestStopHeuristic()
+            h_obj = ManhattanNearestStopHeuristic(min(instance.terrain_cost.values()))
         elif h_l == "b2":
             h_obj = MaxRelaxedDistanceHeuristic(problem)
         else:
@@ -128,6 +128,8 @@ def render_map_figure(
     trajectory: Optional[List[Tuple[int, int]]] = None,
     delivered_mask: int = 0,
     title: str = "Delivery City Map",
+    *,
+    stamp_text: str = STAMP,
 ) -> plt.Figure:
     """Renders a stamped Matplotlib grid figure for display in Streamlit."""
     fig, ax = plt.subplots(figsize=(6.5, 6.5))
@@ -159,7 +161,7 @@ def render_map_figure(
 
     ax.set_title(title, fontsize=11, weight="bold")
     ax.legend(loc="upper right", fontsize=8)
-    fig.text(0.5, 0.01, STAMP, ha="center", va="bottom", fontsize=7.5, color="#555555")
+    fig.text(0.5, 0.01, stamp_text, ha="center", va="bottom", fontsize=7.5, color="#555555")
     plt.tight_layout(rect=[0, 0.04, 1, 1])
     return fig
 

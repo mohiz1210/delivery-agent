@@ -25,10 +25,10 @@ from delivery.world.grid import GridWorld
 
 def test_registry_contains_all_canonical_twists():
     available = list_available_twists()
-    assert len(available) == 9
     assert "fog_partial_observability" in available
     assert "one_way_streets" in available
     assert "fragile_parcel" in available
+    assert "fragile_parcel_protected" in available
     assert "fuel_limit_with_charging_stations" in available
 
 

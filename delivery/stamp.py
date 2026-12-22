@@ -8,6 +8,7 @@ Every plot, table, console log, UI screen and report figure must carry the stamp
 import json
 import logging
 import sys
+from html import escape
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -272,24 +273,24 @@ def generate_report_stamp_tex(output_path: Optional[Path] = None) -> Path:
     return target
 
 
-def ui_header(st_module: Any = None):
-    """UI Header stub for Streamlit displaying the persistent group stamp."""
+def ui_header(st_module: Any = None, *, text: str = STAMP):
+    """Render the header with the group stamp or supplied display text."""
     if st_module is not None:
         st_module.markdown(
             f"<div style='text-align: center; color: #555555; font-size: 0.85em; "
             f"border-bottom: 1px solid #ddd; padding-bottom: 4px; margin-bottom: 15px;'>"
-            f"<strong>{STAMP}</strong></div>",
+            f"<strong>{escape(text)}</strong></div>",
             unsafe_allow_html=True,
         )
 
 
-def ui_footer(st_module: Any = None):
-    """UI Footer stub for Streamlit displaying the persistent group stamp."""
+def ui_footer(st_module: Any = None, *, text: str = STAMP):
+    """Render the footer with the group stamp or supplied display text."""
     if st_module is not None:
         st_module.markdown(
             f"<div style='text-align: center; color: #555555; font-size: 0.8em; "
             f"border-top: 1px solid #ddd; padding-top: 8px; margin-top: 30px;'>"
-            f"{STAMP}</div>",
+            f"{escape(text)}</div>",
             unsafe_allow_html=True,
         )
 

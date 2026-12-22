@@ -14,6 +14,7 @@ import numpy as np
 from delivery.instance import Instance
 from delivery.twists.base import TwistStack
 from delivery.twists.fog import FogTwist
+from delivery.twists.one_way import OneWayTwist
 from delivery.twists.protocols import PerceptionModifier
 from delivery.twists.registry import build_twist_stack
 from delivery.world.grid import GridWorld
@@ -191,6 +192,14 @@ class DeliveryEnv:
             percept["fog_radius"] = self.fog_twist.radius
             percept["discovered_mask"] = self.fog_twist.discovered_mask.copy()
             percept["optimistic_cost_map"] = self.fog_twist.optimistic_cost_map.copy()
+            discovered = self.fog_twist.discovered_mask
+            percept["observed_terrain"] = np.where(discovered, self.world.grid, -2)
+            for twist in self.twists.twists:
+                if isinstance(twist, OneWayTwist) and twist.enabled:
+                    visible = discovered.ravel()
+                    neighbors = self.world.neighbor_table
+                    known_edges = visible[:, None] & (neighbors >= 0) & visible[neighbors]
+                    percept["observed_directions"] = np.where(known_edges, twist.allowed, True)
         else:
             percept["is_partially_observable"] = False
             percept["grid"] = self.world.grid

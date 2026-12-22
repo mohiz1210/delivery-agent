@@ -2,7 +2,7 @@
 
 Governed by decisions D1, D3, D15, and the capability protocol architecture.
 Agent only observes terrain and obstacles within Chebyshev radius rho = 4.
-Unobserved cells use an optimistic belief cost c_min = 3 (road cost).
+Unobserved cells use the cheapest configured terrain cost in the belief map.
 """
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ class FogTwist(BaseTwist):
 
         # Also know locations of delivery stops as targets, but not intermediate terrain
         # per standard navigation benchmarks (destination coordinates are known in advance)
-        self.optimistic_cost_map = np.full((self.n, self.n), 3.0, dtype=np.float64)
+        self.optimistic_cost_map = np.full((self.n, self.n), min(instance.terrain_cost.values()), dtype=np.float64)
         # Copy observed cells from ground truth
         self._sync_optimistic_costs(world)
 
@@ -60,10 +60,7 @@ class FogTwist(BaseTwist):
 
     def _sync_optimistic_costs(self, world: Any) -> None:
         """Syncs known cells into the optimistic cost map."""
-        for r in range(self.n):
-            for c in range(self.n):
-                if self.discovered_mask[r, c]:
-                    self.optimistic_cost_map[r, c] = world.cost_map[r, c]
+        np.copyto(self.optimistic_cost_map, world.cost_map, where=self.discovered_mask)
 
     def compute_percept(
         self,
