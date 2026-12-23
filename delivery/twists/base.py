@@ -51,6 +51,7 @@ class RelaxedGraph:
 
     def __init__(self, world: Any, stack: "TwistStack"):
         self.world = world
+        self.stack = stack
         self.providers = tuple(twist for twist in stack.twists if isinstance(twist, RelaxationProvider))
 
     def get_edges(self, u: int, reverse: bool = False) -> List[Tuple[int, float]]:
@@ -58,19 +59,22 @@ class RelaxedGraph:
         # Check if any enabled twist provides custom relaxed edges
         for twist in self.providers:
             if twist.enabled:
-                return twist.get_relaxed_edges(u, self.world, reverse=reverse)
-
-        # Default relaxed edges: base 4-connected grid transitions
-        edges: List[Tuple[int, float]] = []
-        for d in range(4):
-            v = self.world.neighbor_table[u, d]
-            if v != -1:
-                if reverse:
-                    # Reverse Dijkstra: incoming edge is w -> u with entry cost of u
-                    cost = float(self.world.cost_map[self.world.rc(u)])
-                else:
-                    cost = float(self.world.move_cost_table[u, d])
-                edges.append((v, cost))
+                edges = twist.get_relaxed_edges(u, self.world, reverse=reverse)
+                break
+        else:
+            edges = []
+            for direction in range(4):
+                v = self.world.neighbor_table[u, direction]
+                if v != -1:
+                    cost = (float(self.world.cost_map[self.world.rc(u)]) if reverse
+                            else float(self.world.move_cost_table[u, direction]))
+                    edges.append((v, cost))
+        if self.stack.portals:
+            pos = self.world.rc(u)
+            exit_pos = self.stack.tunnel_exit(pos, self.world)
+            if exit_pos is not None:
+                entry_cost = float(self.world.cost_map[pos if reverse else exit_pos])
+                edges.append((self.world.idx(*exit_pos), entry_cost))
         return edges
 
 
@@ -82,10 +86,19 @@ class TwistStack:
         self._validate_conflicts()
         self._transitions = tuple(twist for twist in self.twists if isinstance(twist, TransitionModifier))
         self._costs = tuple(twist for twist in self.twists if isinstance(twist, CostModifier))
+        self.portals = next((twist.portals for twist in self.twists
+                             if twist.enabled and twist.name == "teleport_tunnels"), {})
+        self.wind = next((twist for twist in self.twists if twist.enabled and twist.name == "wind_drift"), None)
         self._state_extensions = tuple(
             twist for twist in self.twists if twist.enabled and isinstance(twist, StateExtension)
         )
         self.extra_names = tuple(name for twist in self._state_extensions for name in twist.extra_state_names())
+
+    def tunnel_exit(self, pos, world):
+        exit_pos = self.portals.get(pos)
+        if exit_pos is not None and all(world.in_bounds(*cell) and world.passable[cell] for cell in (pos, exit_pos)):
+            return exit_pos
+        return None
 
     def _validate_conflicts(self) -> None:
         """Validates that enabled twists do not violate compatibility rules."""

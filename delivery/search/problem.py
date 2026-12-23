@@ -22,6 +22,7 @@ EAST = 1
 SOUTH = 2
 WEST = 3
 WAIT = 4
+TELEPORT = 5
 
 ACTION_DELTAS = {
     NORTH: (-1, 0),
@@ -37,6 +38,7 @@ ACTION_NAMES = {
     SOUTH: "SOUTH",
     WEST: "WEST",
     WAIT: "WAIT",
+    TELEPORT: "TELEPORT",
 }
 
 
@@ -53,6 +55,7 @@ class DeliveryProblem:
         return_to_depot: bool = False,
         enable_third_twist: bool = False,
         max_cost: Optional[float] = None,
+        initial_state: Optional[Tuple[int, int, int, Tuple[Any, ...]]] = None,
     ):
         if isinstance(world_or_instance, GridWorld):
             self.world = world_or_instance
@@ -70,6 +73,7 @@ class DeliveryProblem:
         self.constraints = constraints or {}  # {dependent_stop_idx: prerequisite_stop_idx}
         self.return_to_depot = bool(return_to_depot)
         self.max_cost = max_cost
+        self._initial_state = initial_state
 
         self.start = self.instance.start
         self.stops = [tuple(map(int, p)) for p in self.instance.delivery_stops]
@@ -82,6 +86,8 @@ class DeliveryProblem:
 
     def initial_state(self) -> Tuple[int, int, int, Tuple[Any, ...]]:
         """Returns initial state tuple: (row, col, delivered_mask, extra_state)."""
+        if self._initial_state is not None:
+            return self._initial_state
         extra = self.twists.initial_extra_state(self.world)
         init_mask = 0
 
@@ -129,7 +135,16 @@ class DeliveryProblem:
             if self.twists.is_action_legal(curr_pos, a, next_pos, extra, self.world):
                 legal.append(a)
 
+        exit_pos = self.twists.tunnel_exit(curr_pos, self.world)
+        if exit_pos is not None and self.twists.is_action_legal(curr_pos, TELEPORT, exit_pos, extra, self.world):
+            legal.append(TELEPORT)
         return legal
+
+    def destination(self, pos, action):
+        if action == TELEPORT:
+            return self.twists.tunnel_exit(pos, self.world)
+        dr, dc = ACTION_DELTAS[action]
+        return pos[0] + dr, pos[1] + dc
 
     def successor(
         self,
@@ -139,13 +154,16 @@ class DeliveryProblem:
         """Computes deterministic nominal successor state and step cost."""
         r, c, mask, extra = state
         curr_pos = (r, c)
-        dr, dc = ACTION_DELTAS[action]
-        nr, nc = r + dr, c + dc
-        next_pos = (nr, nc)
+        next_pos = self.destination(curr_pos, action)
+        if next_pos is None:
+            raise ValueError(f"No tunnel exit from {curr_pos}.")
 
         # Base entry cost
         u = self.world.idx(r, c)
-        base_cost = float(self.world.move_cost_table[u, action]) if action < 4 else 3.0
+        if action == TELEPORT:
+            base_cost = float(self.world.cost_map[next_pos])
+        else:
+            base_cost = float(self.world.move_cost_table[u, action]) if action < 4 else 3.0
         step_cost = self.twists.compute_step_cost(
             curr_pos, action, next_pos, base_cost, extra, self.world
         )
@@ -162,7 +180,7 @@ class DeliveryProblem:
             if self._satisfies_precedence(stop_idx, mask):
                 next_mask |= (1 << stop_idx)
 
-        next_state = (nr, nc, next_mask, next_extra)
+        next_state = (*next_pos, next_mask, next_extra)
         return next_state, step_cost
 
     def successors(

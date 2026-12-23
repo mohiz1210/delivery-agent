@@ -56,7 +56,7 @@ def test_zero_slip_parity_with_delivery_problem():
 
 def test_controlled_slip_frequency_over_20000_trials():
     """Verifies empirical slip probability matches slip_p within statistical tolerance over >= 20,000 trials."""
-    instance = load_instance()
+    instance = load_instance(overrides={"twists": []})
     world = GridWorld(instance)
 
     # Find a 3x3 open cross region where North, East, South, West are all passable

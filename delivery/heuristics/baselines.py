@@ -44,12 +44,14 @@ class ManhattanNearestStopHeuristic(Heuristic):
 
         if not undelivered:
             if problem.return_to_depot and curr_pos != problem.start:
-                sr, sc = problem.start
-                return self.c_min * (abs(r - sr) + abs(c - sc))
-            return 0.0
-
-        min_manhattan = min(abs(r - sr) + abs(c - sc) for sr, sc in undelivered)
-        return self.c_min * float(min_manhattan)
+                undelivered = [problem.start]
+            else:
+                return 0.0
+        distance = min(abs(r - sr) + abs(c - sc) for sr, sc in undelivered)
+        for entrance, exit_pos in problem.twists.portals.items():
+            distance = min(distance, abs(r - entrance[0]) + abs(c - entrance[1]) + 1
+                           + min(abs(exit_pos[0] - sr) + abs(exit_pos[1] - sc) for sr, sc in undelivered))
+        return min(self.c_min, min(problem.instance.terrain_cost.values())) * float(distance)
 
 
 class MaxRelaxedDistanceHeuristic(Heuristic):

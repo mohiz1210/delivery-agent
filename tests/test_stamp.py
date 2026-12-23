@@ -25,12 +25,12 @@ def test_stamp_string_matches_oel_instance():
     expected_stamp = oel_instance.stamp(members)
     assert STAMP == expected_stamp
     # Ensure specific group members appear in stamp
-    assert "Muhammad Waleed Ahmed" in STAMP
-    assert "513303" in STAMP
-    assert "Ahmad Raza" in STAMP
-    assert "522356" in STAMP
-    assert "Ali Hamza" in STAMP
-    assert "514549" in STAMP
+    assert "Abdul Mohiz" in STAMP
+    assert "534658" in STAMP
+    assert "Alyan Khan" in STAMP
+    assert "534664" in STAMP
+    assert "Ammar Hassan" in STAMP
+    assert "534672" in STAMP
 
 
 def test_banner_contains_stamp():
@@ -91,6 +91,6 @@ def test_generate_report_stamp_tex(tmp_path):
         content = f.read()
     assert "\\newcommand{\\stampline}" in content
     # TeX safe check
-    assert "513303" in content
-    assert "522356" in content
-    assert "514549" in content
+    assert "534658" in content
+    assert "534664" in content
+    assert "534672" in content

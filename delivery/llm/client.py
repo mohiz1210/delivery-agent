@@ -27,15 +27,25 @@ from dotenv import load_dotenv
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 DEFAULT_CACHE_PATH = PROJECT_ROOT / "results" / "llm_cache.jsonl"
+POLLINATIONS_BASE_URL = "https://gen.pollinations.ai/v1"
+PROVIDER_BY_BASE_URL = {
+    POLLINATIONS_BASE_URL: "pollinations",
+    "https://api.mistral.ai/v1": "mistral",
+    "https://api.mistral.ai/openai/v1": "mistral",
+    "https://router.huggingface.co/v1": "huggingface",
+    "https://openrouter.ai/api/v1": "openrouter",
+}
 
 
 def sanitize_secrets(text: str, extra_secrets: Sequence[str] = ()) -> str:
     """Redacts API keys or bearer tokens before logging or writing traces/cache."""
     if not text:
         return text
-    cleaned = re.sub(r"sk-[A-Za-z0-9_\-]{10,}", "[REDACTED_KEY]", text)
+    cleaned = re.sub(r"sk[-_][A-Za-z0-9_\-]{10,}", "[REDACTED_KEY]", text)
     cleaned = re.sub(r"AIza[A-Za-z0-9_\-]{10,}", "[REDACTED_KEY]", cleaned)
     cleaned = re.sub(r"gsk_[A-Za-z0-9_\-]{10,}", "[REDACTED_KEY]", cleaned)
+    cleaned = re.sub(r"mstrl_[A-Za-z0-9_\-]{10,}", "[REDACTED_KEY]", cleaned)
+    cleaned = re.sub(r"hf_[A-Za-z0-9]{10,}", "[REDACTED_KEY]", cleaned)
     cleaned = re.sub(r"Bearer\s+[A-Za-z0-9_\-\.]{10,}", "Bearer [REDACTED_TOKEN]", cleaned)
     for sec in extra_secrets:
         if sec and len(sec) >= 6:
@@ -270,14 +280,14 @@ class OpenAICompatibleClient:
             or ""
         )
         using_groq = bool(os.environ.get("GROQ_API_KEY") and not os.environ.get("LLM_API_KEY") and not os.environ.get("OPENAI_API_KEY"))
-        if provider == "openai-compat" and using_groq:
-            provider = "groq"
-        self.provider = provider
         self.base_url = (
             base_url
             or os.environ.get("LLM_BASE_URL")
             or ("https://api.groq.com/openai/v1" if using_groq else "https://api.openai.com/v1")
         ).rstrip("/")
+        if provider == "openai-compat":
+            provider = PROVIDER_BY_BASE_URL.get(self.base_url, "groq" if using_groq else provider)
+        self.provider = provider
         self.model = (
             model
             or os.environ.get("LLM_MODEL")
@@ -344,14 +354,24 @@ class OpenAICompatibleClient:
         try:
             with urllib.request.urlopen(req, timeout=self.timeout_seconds) as resp_obj:
                 raw_json = json.loads(resp_obj.read().decode("utf-8"))
+                provider_notice = resp_obj.headers.get("X-Pollinations-Notice")
         except urllib.error.HTTPError as e:
             err_body = sanitize_secrets(e.read().decode("utf-8", errors="replace"), [self._api_key])
             raise RuntimeError(f"LLM HTTP {e.code}: {err_body}") from None
         except Exception as e:
             raise RuntimeError(f"LLM request failed: {sanitize_secrets(str(e), [self._api_key])}") from None
+        if self.provider == "pollinations" and provider_notice == "INSUFFICIENT_BALANCE":
+            raise RuntimeError(f"Pollinations has insufficient balance for {self.model}.")
         elapsed = time.perf_counter() - t0
 
-        choice = raw_json.get("choices", [{}])[0]
+        choices = raw_json.get("choices") or []
+        error = raw_json.get("error") or (choices[0].get("error") if choices else None)
+        if error:
+            detail = sanitize_secrets(json.dumps(error), [self._api_key])
+            raise RuntimeError(f"LLM provider error: {detail}")
+        if not choices:
+            raise RuntimeError("LLM provider returned no completion.")
+        choice = choices[0]
         msg = choice.get("message", {})
         content = sanitize_secrets(str(msg.get("content") or ""), [self._api_key])
         tool_calls = list(msg.get("tool_calls") or [])

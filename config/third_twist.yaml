@@ -1,8 +1,8 @@
-name: "fragile_parcel"
-title: "Fragile Parcel"
+name: "fragile_parcel_protected"
+title: "Fragile Parcel with Protected Crossings"
 proposal: >
-  While the fragile parcel is undelivered, mud and ford cells are illegal to traverse.
+  While the fragile parcel is undelivered, entering mud and ford cells incurs an 8-unit protected crossing surcharge.
   Once the fragile parcel has been delivered to its designated stop, normal terrain traversal rules apply.
-  This restriction directly modifies legal transitions in the state space without requiring extra state variables.
+  A state flag records whether the fragile parcel has been delivered and determines the movement cost.
 status: "approved"
 approved: true

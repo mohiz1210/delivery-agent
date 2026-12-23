@@ -11,14 +11,13 @@ from typing import Any, Dict, List, Optional, Type, Union
 from delivery.twists.base import BaseTwist, TwistStack
 from delivery.twists.fog import FogTwist
 from delivery.twists.fragile import FragileParcelTwist, ProtectedFragileParcelTwist
+from delivery.twists.mobility import TeleportTunnelsTwist, WindDriftTwist
 from delivery.twists.one_way import OneWayTwist
 from delivery.twists.stubs import (
     FuelCapacityTwist,
     RivalStealsParcelsTwist,
     RushHourTwist,
-    TeleportTunnelsTwist,
     TollGatesTwist,
-    WindDriftTwist,
 )
 
 TWIST_REGISTRY: Dict[str, Type[BaseTwist]] = {

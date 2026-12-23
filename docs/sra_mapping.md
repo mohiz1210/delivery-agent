@@ -1,6 +1,7 @@
 # Sense–Reason–Act Mapping of LLM Dispatcher Traces (§7.6, M8.6)
 
-**Group:** Muhammad Waleed Ahmed (513303) | Ahmad Raza (522356) | Ali Hamza (514549)  
+This note describes the earlier reference city. See the current reports for city 79d1e83c.
+
 **Provider / Model:** `groq / openai/gpt-oss-120b`  
 **Prompt Version:** `v1.0` | **Evaluation Mode:** Live API (`bypass_cache=True`, `R=1`, `temperature=0.0`)
 

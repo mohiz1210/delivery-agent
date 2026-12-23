@@ -1,6 +1,7 @@
 """Unit tests for parameter overrides parser and validator (M2.6)."""
 
 import pytest
+import numpy as np
 
 from delivery.instance import load_instance
 from delivery.overrides import apply_overrides, parse_cli_overrides, validate_overrides
@@ -50,7 +51,7 @@ def test_parse_cli_overrides():
 
 
 def test_apply_overrides_to_instance():
-    instance = load_instance()
+    instance = load_instance(["513303", "522356", "514549"])
     modified = apply_overrides(instance, {"slip_probability": 0.10, "start": (1, 1)})
 
     assert modified.slip_probability == 0.10
@@ -58,3 +59,14 @@ def test_apply_overrides_to_instance():
     # Original unmodified
     assert instance.slip_probability == 0.23
     assert instance.start == (4, 20)
+
+
+def test_route_overrides_reject_blocked_cells_and_duplicate_stops():
+    instance = load_instance(["513303", "522356", "514549"])
+    blocked = tuple(map(int, np.argwhere(instance.grid < 0)[0]))
+    with pytest.raises(ValueError, match="Start cell.*blocked"):
+        apply_overrides(instance, {"start": blocked})
+    with pytest.raises(ValueError, match="Delivery stop.*blocked"):
+        apply_overrides(instance, {"delivery_stops": [blocked]})
+    with pytest.raises(ValueError, match="distinct"):
+        apply_overrides(instance, {"delivery_stops": [instance.delivery_stops[0]] * 2})

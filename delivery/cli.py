@@ -32,8 +32,6 @@ from delivery.world.grid import GridWorld
 
 
 def cmd_instance(args):
-    print(banner("CANONICAL PROBLEM INSTANCE"))
-
     if args.cms:
         inst = load_instance(args.cms)
         if args.save:
@@ -42,9 +40,10 @@ def cmd_instance(args):
         inst = get_canonical_instance()
 
     if args.json:
-        print(json.dumps(inst.to_dict(), indent=2))
+        print(json.dumps({**inst.to_dict(), "stamp": STAMP}, indent=2))
         return
 
+    print(banner("CANONICAL PROBLEM INSTANCE"))
     print(f"Instance ID:            {inst.id}")
     print(f"Grid Size:              {inst.n} x {inst.n} ({inst.n * inst.n} cells)")
     print(f"Terrain Costs:          Road={inst.terrain_cost['road']}, Grass={inst.terrain_cost['grass']}, Mud={inst.terrain_cost['mud']}, Ford={inst.terrain_cost['ford']}")
@@ -68,7 +67,7 @@ def cmd_plan(args):
         print(f"Applied Overrides:      {overrides}")
 
     world = GridWorld(inst)
-    twists = build_twist_stack(inst.twists, world=world)
+    twists = build_twist_stack(inst, world=world)
     problem = DeliveryProblem(inst, world=world, twist_stack=twists)
 
     limits = Limits(
@@ -149,16 +148,16 @@ def cmd_plan(args):
 
 
 def cmd_certify(args):
-    print(banner("CANONICAL INSTANCE FEASIBILITY CERTIFICATE"))
     inst = get_canonical_instance()
     limits = Limits(max_time_seconds=args.max_time, max_expanded=args.max_expanded)
 
     cert = certify_feasibility(inst, limits=limits, algo=args.algo)
 
     if args.json:
-        print(json.dumps(cert.to_dict(), indent=2))
+        print(json.dumps({**cert.to_dict(), "stamp": STAMP}, indent=2))
         return
 
+    print(banner("CANONICAL INSTANCE FEASIBILITY CERTIFICATE"))
     cert_headers = ["Field", "Certificate Outcome"]
     cert_rows = [
         ["Instance ID", cert.instance_id],

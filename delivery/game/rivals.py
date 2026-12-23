@@ -85,6 +85,24 @@ def chaser_eval(state: GameState, game: WindowGame) -> float:
     return float(max(-999.0, min(999.0, val)))
 
 
+def rival_target(game, agent_pos, delivered_mask):
+    """Choose the assigned rival's objective from pending delivery stops."""
+    kind = game.instance.adversary
+    if kind == "chaser":
+        return agent_pos
+    pending = [cell for index, cell in enumerate(game.stops) if not delivered_mask & (1 << index)]
+    if not pending:
+        return agent_pos
+    goal = min(pending, key=lambda cell: sum(abs(a - b) for a, b in zip(agent_pos, cell)))
+    return goal if kind == "blocker" else tuple((a + b) // 2 for a, b in zip(agent_pos, goal))
+
+
+def assigned_rival_eval(state, game):
+    target = rival_target(game, state.agent_pos, state.delivered_mask)
+    return (10 * sum(abs(a - b) for a, b in zip(state.rival_pos, target))
+            + sum(abs(a - b) for a, b in zip(state.rival_pos, state.agent_pos)))
+
+
 class ChaserRival:
     """Mandatory assigned 'chaser' adversary using Alpha-Beta search."""
 

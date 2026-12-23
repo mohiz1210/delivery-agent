@@ -23,7 +23,7 @@ from delivery.stamp import MEMBERS, load_members
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 INSTANCES_DIR = PROJECT_ROOT / "instances"
 INSTRUCTOR_SCRIPT = PROJECT_ROOT / "oel_instance.py"
-PINNED_SCRIPT_SHA256 = "56a2dcdcff64ae5c7d9ebe138f70921360fa6b15904f3d562fd91c98f0c09d4b"
+PINNED_SCRIPT_SHA256 = "9d7be454581f53712e397f4d517d86d75cecf9b2f51f99af0bc507a7cc2e0784"
 
 
 @dataclass
@@ -211,7 +211,6 @@ def get_canonical_instance() -> Instance:
     """Returns the canonical instance for the configured group members, saving if needed."""
     members = load_members()
     ids = [cms for _, cms in members]
-    _, seed = derive_seed_from_ids(ids)
     h, _ = derive_seed_from_ids(ids)
     canonical_id = h[:8]
 

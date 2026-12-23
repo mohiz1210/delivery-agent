@@ -1,6 +1,7 @@
 # Part A Formalisation: PEAS, Environment Classification & Agent Architecture
 
-**Authors:** Muhammad Waleed Ahmed (513303) | Ahmad Raza (522356) | Ali Hamza (514549)  
+This note describes the earlier reference city. See the current reports for city 79d1e83c.
+
 **Milestone:** M3.3 (Completes Part A — v0.1.0)  
 **Canonical Instance:** `432382d9` ($22 \times 22$ Grid, 5 Delivery Stops, Adversary: `chaser`, Slip: $0.23$)  
 **Active Twists:** `fog_partial_observability` (Twist A), `one_way_streets` (Twist B), `fragile_parcel` (Approved Third Twist)

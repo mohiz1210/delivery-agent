@@ -11,7 +11,7 @@ Tools:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -77,7 +77,7 @@ TOOL_SCHEMAS: List[Dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "simulate",
-            "description": "Simulate a planned sequence of actions (integer codes 0..4 or names NORTH/EAST/SOUTH/WEST/WAIT) in DeliveryEnv.",
+            "description": "Simulate a route using action codes 0 through 5 or NORTH/EAST/SOUTH/WEST/WAIT/TELEPORT.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -124,6 +124,15 @@ TOOL_SCHEMAS: List[Dict[str, Any]] = [
 ]
 
 
+@dataclass
+class DispatcherRoute:
+    trajectory: List[Tuple[int, int]]
+    route_kind: str
+    delivered_mask: int = 0
+    rival_trajectory: Optional[List[Tuple[int, int]]] = None
+    outcome: Optional[str] = None
+
+
 class DispatcherToolbox:
     """Deterministic tool executor bound to an Instance, GridWorld, and TwistStack."""
 
@@ -132,11 +141,15 @@ class DispatcherToolbox:
         instance: Optional[Instance] = None,
         world: Optional[GridWorld] = None,
         twists: Optional[TwistStack] = None,
+        on_route: Optional[Callable[[DispatcherRoute], None]] = None,
+        enable_rival: bool = False,
     ):
         self.instance = instance or get_canonical_instance()
         self.world = world or GridWorld(self.instance)
         self.twists = twists or build_twist_stack(self.instance, self.world)
         self.call_history: List[Dict[str, Any]] = []
+        self.on_route = on_route
+        self.enable_rival = enable_rival
 
     def _build_constrained_instance(
         self,
@@ -184,6 +197,7 @@ class DispatcherToolbox:
         )
         c_world = GridWorld(c_inst)
         c_twists = build_twist_stack(c_inst, c_world)
+        c_twists.portals = self.twists.portals
         return c_inst, c_world, c_twists, return_to_depot
 
     def plan_route(
@@ -197,6 +211,12 @@ class DispatcherToolbox:
         c = constraints or {}
 
         c_inst, c_world, c_twists, return_to_depot = self._build_constrained_instance(c)
+        if any(not c_world.passable[pos] for pos in (c_inst.start, *c_inst.delivery_stops)):
+            return {
+                "status": "INFEASIBLE", "cost": None, "plan": None,
+                "reason_codes": ["BLOCKED_DEPOT_OR_STOP"],
+                "constraints_satisfied": [], "constraints_violated": ["feasible_route"],
+            }
         problem = DeliveryProblem(
             c_inst,
             world=c_world,
@@ -216,7 +236,7 @@ class DispatcherToolbox:
             if heur_name == "zero":
                 h_obj = ZeroHeuristic()
             elif heur_name == "b1":
-                h_obj = ManhattanNearestStopHeuristic()
+                h_obj = ManhattanNearestStopHeuristic(min(c_inst.terrain_cost.values()))
             elif heur_name == "b2":
                 h_obj = MaxRelaxedDistanceHeuristic(problem)
             elif heur_name == "own":
@@ -277,8 +297,7 @@ class DispatcherToolbox:
         final_status = res.status.value
         if violated and final_status == "SUCCESS":
             final_status = "INFEASIBLE"
-
-        return {
+        result = {
             "status": final_status,
             "cost": float(res.cost) if np.isfinite(res.cost) else None,
             "plan": list(res.plan) if res.plan is not None else None,
@@ -293,6 +312,15 @@ class DispatcherToolbox:
             "constraints_violated": violated,
             "reason_codes": reason_codes,
         }
+        if final_status == "SUCCESS":
+            if self.enable_rival:
+                env = DeliveryEnv(
+                    world=c_world, twists=c_twists, enable_rival=True, return_to_depot=return_to_depot,
+                )
+                result["rival_simulation"] = self._simulate_actions(env, res.plan or [])
+            elif self.on_route is not None and res.trajectory is not None:
+                self.on_route(DispatcherRoute(res.trajectory, "planned"))
+        return result
 
     def simulate(
         self,
@@ -319,29 +347,46 @@ class DispatcherToolbox:
             twists=self.twists,
             slip_p=float(slip_p),
             seed=seed if seed is not None else self.instance.seed,
+            enable_rival=self.enable_rival,
         )
+        return self._simulate_actions(env, parsed_actions)
+
+    def _simulate_actions(self, env: DeliveryEnv, actions: Sequence[int]) -> Dict[str, Any]:
+        trajectory = [env.agent_pos]
+        rival_trajectory = [env.rival_pos] if env.rival_pos is not None else None
         illegal_steps = 0
-        for act in parsed_actions:
+        for act in actions:
+            if env.done:
+                break
             _, _, ev = env.step(act)
+            trajectory.append(env.agent_pos)
             if ev.get("illegal_move"):
                 illegal_steps += 1
-            if env.is_done():
-                break
+            if rival_trajectory is not None:
+                env.step_rival()
+                rival_trajectory.append(env.rival_pos)
 
         delivered = [
-            idx for idx in range(len(self.instance.delivery_stops))
+            self.instance.delivery_stops.index(stop) for idx, stop in enumerate(env.stops)
             if (env.delivered_mask & (1 << idx))
         ]
-        all_done = env.is_done()
+        all_done = env.is_done() and not env.captured
+        outcome = "CAPTURED" if env.captured else "SUCCESS" if all_done else "INCOMPLETE"
+        if self.on_route is not None:
+            self.on_route(DispatcherRoute(
+                trajectory, "executed", sum(1 << idx for idx in set(delivered)), rival_trajectory, outcome,
+            ))
         satisfied = ["legal_execution"] if illegal_steps == 0 else []
         violated = ["legal_execution"] if illegal_steps > 0 else []
         if all_done:
             satisfied.append("all_stops_delivered")
         else:
             violated.append("all_stops_delivered")
+        if env.captured:
+            violated.append("avoid_capture")
 
         return {
-            "status": "SUCCESS" if all_done else "INCOMPLETE",
+            "status": outcome,
             "cost": float(env.total_cost),
             "route_summary": {
                 "steps_executed": env.step_count,
@@ -351,7 +396,7 @@ class DispatcherToolbox:
             },
             "constraints_satisfied": satisfied,
             "constraints_violated": violated,
-            "reason_codes": ["SIM_COMPLETED" if all_done else "SIM_INCOMPLETE"],
+            "reason_codes": ["CAPTURED_BY_RIVAL" if env.captured else "SIM_COMPLETED" if all_done else "SIM_INCOMPLETE"],
         }
 
     def inspect_twists(
@@ -381,6 +426,9 @@ class DispatcherToolbox:
             else:
                 blocked_dirs.append(ACTION_NAMES[a])
 
+        tunnel_exit = self.twists.tunnel_exit((r, c), self.world)
+        if tunnel_exit is not None:
+            allowed_dirs.append("TELEPORT")
         return {
             "status": "SUCCESS",
             "cost": 0.0,
@@ -390,6 +438,8 @@ class DispatcherToolbox:
                 "allowed_directions": allowed_dirs,
                 "blocked_directions": blocked_dirs,
                 "active_twists": [t.name for t in self.twists.twists if t.enabled],
+                "tunnel_exit": tunnel_exit,
+                "wind": self.twists.wind.execute_tool({}, self.world, None) if self.twists.wind else None,
             },
             "constraints_satisfied": ["twist_inspection"],
             "constraints_violated": [],

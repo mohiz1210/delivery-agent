@@ -60,4 +60,4 @@ def test_stage1_benchmark_execution_and_speedup():
     with open(table_csv, "r", encoding="utf-8") as f:
         first_line = f.readline().strip()
         assert first_line.startswith("# ")
-        assert "513303" in first_line
+        assert "534658" in first_line

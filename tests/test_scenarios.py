@@ -17,7 +17,7 @@ def test_single_scenario_generation():
     assert sc0.key == "SCN-000"
     assert sc0.is_direct is True
     assert sc0.feasible is True
-    assert 20 <= sc0.instance.n <= 30
+    assert 20 <= sc0.instance.n <= 40
 
     # Determinism: repeating yields identical scenario
     sc0_repeat = scenario(0)

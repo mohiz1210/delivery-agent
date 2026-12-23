@@ -9,9 +9,9 @@ import numpy as np
 import pandas as pd
 
 from delivery.control.day import distance, play_route, simulate_day
-from delivery.control.dispatcher import REQUESTS, dispatch
+from delivery.control.dispatcher import benchmark_requests, dispatch
 from delivery.control.risk import DeliveryRisk
-from delivery.control.routing import Router
+from delivery.control.routing import RiskCostProblem, Router
 from delivery.control.schedule import FleetProblem, Timetable, make_day
 from delivery.control.settings import load_settings
 from delivery.experiments.stats import mean_ci, wilson_ci
@@ -138,9 +138,15 @@ def risk_trials(router, risk, figures):
             nominal = router.leg(start, goal)
             adjusted = router.leg(start, goal, multiplier)
             if nominal.plan and adjusted.plan and nominal.plan != adjusted.plan:
-                nominal_risk_cost = sum(
-                    float(router.world.cost_map[cell] * multiplier[cell]) for cell in nominal.trajectory[1:]
+                problem = RiskCostProblem(
+                    replace(router.instance, start=start, delivery_stops=[goal]),
+                    world=router.world, twist_stack=router.twists, entry_multiplier=multiplier,
                 )
+                state = problem.initial_state()
+                nominal_risk_cost = 0.0
+                for action in nominal.plan:
+                    state, step_cost = problem.successor(state, action)
+                    nominal_risk_cost += step_cost
                 if nominal_risk_cost <= adjusted.cost + 1e-8:
                     continue
                 example = {"start": start, "goal": goal, "nominal": nominal.cost, "nominal_risk": nominal_risk_cost,
@@ -159,6 +165,40 @@ def risk_trials(router, risk, figures):
         save_figure(fig, "risk_routes", figures, report_copy=False)
         plt.close(fig)
     return {"training_runs": risk.episodes, "cpts": risk.table(), "queries": rows, "route_example": example}
+
+
+def evaluate_dispatcher(router, risk, client=None, days=None):
+    dispatch_rows = []
+    traces = []
+    cases = [(request, expected, arguments, reject, client, False)
+             for request, expected, arguments, reject in benchmark_requests(risk.settings)]
+    if client is None:
+        for tag, name, args in (("wrong tool", "delete_schedule", {}),
+                                ("invented argument", "plan_route", {"stops": [99]})):
+            response = LLMResponse("", [{"function": {"name": name, "arguments": json.dumps(args)}}])
+            cases.append((f"Injected model response: {tag}", "plan_route", {}, True, MockClient([response]), True))
+    for request, expected, arguments, reject, backend, injection in cases:
+        result = dispatch(request, router, risk, client=backend, cached_days=days)
+        tool = result.get("tool")
+        status = result["status"]
+        wrong = tool is not None and tool != expected
+        actual = result.get("arguments", {})
+        if tool in {"simulate", "reschedule"} and status == "VERIFIED":
+            actual = {"day": 0, **actual}
+        wrong_arguments = status == "VERIFIED" and not reject and not wrong and actual != arguments
+        passed = (tool == expected and status == "VERIFIED" and not reject and not wrong_arguments) or (
+            reject and not wrong and status in {"REJECTED", "CLARIFY"}
+        )
+        traces.append({"request": request, **result})
+        dispatch_rows.append({"request": request, "expected_tool": expected, "actual_tool": tool,
+                              "expected_rejection": reject, "status": status, "wrong_tool": wrong,
+                              "wrong_arguments": wrong_arguments,
+                              "argument_error": f"Expected {arguments}, received {actual}" if wrong_arguments else
+                              (result.get("error", "") if status == "REJECTED" and not wrong else ""),
+                              "provider_error": result.get("error", "") if status == "ERROR" else "",
+                              "fault_injection": injection, "passed": passed})
+        print(f"Dispatcher check {len(dispatch_rows)}/{len(cases)}: {status} | {STAMP}", flush=True)
+    return dispatch_rows, traces
 
 
 def run_project(output, quick=False, settings_path=None, overrides=None, client=None):
@@ -206,23 +246,8 @@ def run_project(output, quick=False, settings_path=None, overrides=None, client=
     for event in settings.disruption_events:
         if (0, event) not in days:
             days[0, event] = simulate_day(router, settings, risk, 0, disruption=event)
-    dispatch_rows = []
-    traces = []
-    cases = [(request, expected, reject, client, False) for request, expected, reject in REQUESTS]
-    if client is None:
-        for tag, name, args in (("wrong tool", "delete_schedule", {}),
-                                ("invented argument", "plan_route", {"stops": [99]})):
-            response = LLMResponse("", [{"function": {"name": name, "arguments": json.dumps(args)}}])
-            cases.append((f"Injected model response: {tag}", "plan_route", True, MockClient([response]), True))
-    for request, expected, reject, backend, injection in cases:
-        result = dispatch(request, router, risk, client=backend, cached_days=days)
-        wrong = result.get("tool") != expected
-        blocked = result["status"] != "VERIFIED"
-        traces.append({"request": request, **result})
-        dispatch_rows.append({"request": request, "expected_tool": expected, "actual_tool": result.get("tool"),
-                              "expected_rejection": reject, "status": result["status"], "wrong_tool": wrong,
-                              "argument_error": result.get("error", "") if not wrong else "",
-                              "fault_injection": injection, "passed": not wrong and blocked == reject})
+    dispatch_rows, traces = evaluate_dispatcher(router, risk, days=days)
+    live_rows, live_traces = evaluate_dispatcher(router, risk, client, days) if client else ([], [])
     for name, records in (
         ("pruning", rival["pruning"]), ("tuning", rival["tuning"]), ("games", rival["games"]),
         ("rival_summary", rival["game_summary"]), ("scheduling", scheduling), ("cpts", risk_results["cpts"]),
@@ -231,6 +256,11 @@ def run_project(output, quick=False, settings_path=None, overrides=None, client=
     ):
         save_table(pd.DataFrame(records), name, output_dir=tables)
     (output / "dispatcher_traces.json").write_text(json.dumps({"stamp": STAMP, "requests": traces}, indent=2), encoding="utf-8")
+    if live_rows:
+        save_table(pd.DataFrame(live_rows), "dispatcher_live", output_dir=tables)
+        (output / "dispatcher_live_traces.json").write_text(
+            json.dumps({"stamp": STAMP, "requests": live_traces}, indent=2), encoding="utf-8",
+        )
     demo_events = {event: days[0, event]["changes"] for event in settings.disruption_events}
     demo = days[0, None]
     paths = [trip for trip in demo["trips"] if len(trip["route"]) > 1]
@@ -242,7 +272,8 @@ def run_project(output, quick=False, settings_path=None, overrides=None, client=
     (output / "normal_day.json").write_text(json.dumps({"stamp": STAMP, **demo}, indent=2), encoding="utf-8")
     data = {"stamp": STAMP, "settings": asdict(settings), "instance": instance.to_dict(), "rival": rival, "scheduling": scheduling,
             "risk": risk_results, "summary": summary, "days": rows, "dispatcher": dispatch_rows,
-            "provider": client.provider if client else "offline rules plus scripted fault injections", "quick": quick,
+            "provider": "offline rules plus scripted fault injections", "quick": quick,
+            "live_dispatcher": live_rows, "live_provider": client.provider if client else None,
             "demo_events": demo_events, "wave_budget": timetable.wave_budget}
     (output / "numbers.json").write_text(json.dumps(data, indent=2), encoding="utf-8")
     build_project_report(data, output)

@@ -22,6 +22,8 @@ def test_protected_crossings_keep_the_canonical_city_solvable():
         successor, cost = problem.successor(state, action)
         destination = successor[:2]
         surcharge = cost - problem.world.cost_map[destination]
+        if problem.twists.wind.exposed(state[:2], action, problem.world):
+            surcharge -= problem.twists.wind.surcharge
         if not state[3][0] and problem.world.grid[destination] in (2, 3):
             assert surcharge == 8
             protected_crossings += 1

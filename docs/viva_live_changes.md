@@ -1,6 +1,7 @@
 # Viva Live-Change Drills & Timings (M11.3)
 
-**Group Stamp:** `Muhammad Waleed Ahmed (513303) | Ahmad Raza (522356) | Ali Hamza (514549)`  
+This note describes the earlier reference city. See the current reports for city 79d1e83c.
+
 **Canonical Instance:** `432382d9` (22×22 grid, start `(4, 20)`, 5 stops, `slip_probability=0.23`, `adversary=chaser`, `adversary_search_depth=6`, twists: `fog_partial_observability`, `one_way_streets`)  
 **Target:** ≤ 5 minutes (300 s) end-to-end per live modification and rerun.
 

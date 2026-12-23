@@ -64,7 +64,7 @@ def certify_feasibility(
 ) -> FeasibilityCertificate:
     """Evaluates and certifies whether an instance is FEASIBLE, INFEASIBLE, or UNKNOWN."""
     world = GridWorld(instance)
-    twist_stack = build_twist_stack(instance.twists, world=world)
+    twist_stack = build_twist_stack(instance, world=world)
     problem = DeliveryProblem(instance, world=world, twist_stack=twist_stack)
 
     # Use A* with admissible B2 (or UCS if requested)

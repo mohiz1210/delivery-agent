@@ -123,5 +123,16 @@ def test_cli_instance_command():
     )
     assert res.returncode == 0
     assert "CANONICAL PROBLEM INSTANCE" in res.stdout
-    assert "432382d9" in res.stdout
-    assert "chaser" in res.stdout
+    assert "79d1e83c" in res.stdout
+    assert "interceptor" in res.stdout
+
+
+@pytest.mark.parametrize("command", ["instance", "certify", "rerun"])
+def test_cli_json_stdout_is_parseable_and_stamped(command):
+    from delivery.stamp import STAMP
+
+    result = subprocess.run(
+        [sys.executable, "-m", "delivery.cli", command, "--json"],
+        capture_output=True, text=True, check=True,
+    )
+    assert json.loads(result.stdout)["stamp"] == STAMP

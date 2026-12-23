@@ -160,14 +160,20 @@ def apply_overrides(instance: Instance, overrides: Optional[Dict[str, Any]] = No
         elif hasattr(inst_copy, k):
             setattr(inst_copy, k, v)
 
-    # If start is overridden, ensure valid bounds
+    if inst_copy.grid.shape != (inst_copy.n, inst_copy.n):
+        raise ValueError("Grid size must match the dimensions of the loaded city.")
     sr, sc = inst_copy.start
     if not (0 <= sr < inst_copy.n and 0 <= sc < inst_copy.n):
         raise ValueError(f"Start coordinates {inst_copy.start} out of bounds for grid {inst_copy.n}x{inst_copy.n}")
+    if inst_copy.grid[sr, sc] < 0:
+        raise ValueError(f"Start cell {inst_copy.start} is blocked.")
 
-    # If delivery stops overridden, ensure valid bounds
+    if len(set(inst_copy.delivery_stops)) != len(inst_copy.delivery_stops):
+        raise ValueError("Delivery stops must be distinct.")
     for dr, dc in inst_copy.delivery_stops:
         if not (0 <= dr < inst_copy.n and 0 <= dc < inst_copy.n):
             raise ValueError(f"Stop coordinates ({dr}, {dc}) out of bounds for grid {inst_copy.n}x{inst_copy.n}")
+        if inst_copy.grid[dr, dc] < 0:
+            raise ValueError(f"Delivery stop {(dr, dc)} is blocked.")
 
     return inst_copy

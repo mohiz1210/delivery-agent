@@ -65,7 +65,7 @@ def run_heuristics_benchmark(
             continue
 
         world = GridWorld(sc.instance)
-        twists = build_twist_stack(sc.instance.twists, world=world)
+        twists = build_twist_stack(sc.instance, world=world)
         problem = DeliveryProblem(sc.instance, world=world, twist_stack=twists)
 
         # Pre-instantiate heuristics

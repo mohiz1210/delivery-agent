@@ -12,6 +12,7 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 import numpy as np
 
 from delivery.instance import Instance
+from delivery.search.problem import ACTION_NAMES, TELEPORT
 from delivery.twists.base import TwistStack
 from delivery.twists.fog import FogTwist
 from delivery.twists.one_way import OneWayTwist
@@ -32,14 +33,6 @@ ACTION_DELTAS = {
     SOUTH: (1, 0),
     WEST: (0, -1),
     WAIT: (0, 0),
-}
-
-ACTION_NAMES = {
-    NORTH: "NORTH",
-    EAST: "EAST",
-    SOUTH: "SOUTH",
-    WEST: "WEST",
-    WAIT: "WAIT",
 }
 
 PERPENDICULAR_CANDIDATES = {
@@ -64,6 +57,7 @@ class DeliveryEnv:
         enable_rival: bool = False,
         rival_start: Optional[Tuple[int, int]] = None,
         rival_depth: Optional[int] = None,
+        return_to_depot: bool = False,
     ):
         self.world = world
         self.instance = world.instance
@@ -83,6 +77,7 @@ class DeliveryEnv:
         self.stops = list(self.instance.delivery_stops)
         self.num_stops = len(self.stops)
         self.target_mask = (1 << self.num_stops) - 1
+        self.return_to_depot = return_to_depot
 
         self.stop_indices: Dict[Tuple[int, int], int] = {
             pos: idx for idx, pos in enumerate(self.stops)
@@ -168,8 +163,10 @@ class DeliveryEnv:
         return self.get_percept()
 
     def is_done(self) -> bool:
-        """Returns True if all delivery stops have been completed."""
-        return self.delivered_mask == self.target_mask
+        """Checks deliveries and the optional return to the depot."""
+        return self.delivered_mask == self.target_mask and (
+            not self.return_to_depot or self.agent_pos == self.start
+        )
 
     def get_percept(self) -> Dict[str, Any]:
         """Constructs the agent percept dictionary."""
@@ -220,8 +217,8 @@ class DeliveryEnv:
             return self.get_percept(), 0.0, {"event": "already_done", "done": True}
 
         intended_action = action
-        if intended_action not in ACTION_DELTAS:
-            raise ValueError(f"Invalid action index {intended_action}. Expected 0..4.")
+        if intended_action not in ACTION_DELTAS and intended_action != TELEPORT:
+            raise ValueError(f"Invalid action index {intended_action}. Expected 0..5.")
 
         from_pos = self.agent_pos
         u = self.world.idx(*from_pos)
@@ -239,6 +236,17 @@ class DeliveryEnv:
             realised_destination = from_pos
             step_cost = 3.0  # nominal wait cost
             slipped = False
+
+        elif intended_action == TELEPORT:
+            target = self.twists.tunnel_exit(from_pos, self.world)
+            if target is None or not self.twists.is_action_legal(from_pos, TELEPORT, target, self.extra_state, self.world):
+                illegal_move = fallback_stay = True
+                step_cost = 3.0
+            else:
+                realised_destination = target
+                step_cost = self.twists.compute_step_cost(
+                    from_pos, TELEPORT, target, float(self.world.cost_map[target]), self.extra_state, self.world,
+                )
 
         # Case 2: Cardinal actions
         else:
@@ -308,6 +316,20 @@ class DeliveryEnv:
                     )
                     fallback_stay = False
 
+        wind = self.twists.wind
+        drifted = False
+        if (wind is not None and self.slip_p > 0 and not slipped and not illegal_move
+                and wind.exposed(from_pos, intended_action, self.world) and self.rng.random() < wind.drift_probability):
+            east = (from_pos[0], from_pos[1] + 1)
+            if (self.world.in_bounds(*east) and self.world.passable[east]
+                    and self.twists.is_action_legal(from_pos, EAST, east, self.extra_state, self.world)):
+                realised_destination = east
+                sampled_action = EAST
+                drifted = slipped = True
+                step_cost = self.twists.compute_step_cost(
+                    from_pos, EAST, east, float(self.world.cost_map[east]), self.extra_state, self.world,
+                )
+
         # State updates
         effective_action = sampled_action if sampled_action is not None else WAIT
         self.extra_state = self.twists.update_extra_state(
@@ -335,7 +357,7 @@ class DeliveryEnv:
         if self.fog_twist is not None:
             self.fog_twist.compute_percept(self.agent_pos, self.world)
 
-        if self.delivered_mask == self.target_mask and not self.captured:
+        if self.is_done() and not self.captured:
             self.done = True
 
         event = {
@@ -343,6 +365,7 @@ class DeliveryEnv:
             "intended_action": intended_action,
             "sampled_action": sampled_action,
             "slipped": slipped,
+            "wind_drift": drifted,
             "illegal_move": illegal_move,
             "fallback_stay": fallback_stay,
             "from_pos": from_pos,
@@ -363,7 +386,7 @@ class DeliveryEnv:
             return None
 
         if rival_action is None:
-            from delivery.game.rivals import ChaserRival
+            from delivery.game.rivals import ChaserRival, assigned_rival_eval
             from delivery.game.window import RIVAL, GameState, WindowGame
 
             game = WindowGame(
@@ -371,6 +394,7 @@ class DeliveryEnv:
                 world=self.world,
                 twists=self.twists,
                 window_radius=None,
+                return_to_depot=self.return_to_depot,
             )
             state = GameState(
                 agent_pos=self.agent_pos,
@@ -381,7 +405,8 @@ class DeliveryEnv:
                 agent_cost=self.total_cost,
                 steps=self.step_count,
             )
-            rival = ChaserRival(depth=min(4, self.rival_depth))
+            evaluation = None if self.instance.adversary == "chaser" else assigned_rival_eval
+            rival = ChaserRival(depth=self.rival_depth, eval_fn=evaluation)
             rival_action, _ = rival.choose_action(game, state)
 
         if rival_action != WAIT:

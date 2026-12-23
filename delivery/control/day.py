@@ -7,26 +7,15 @@ import numpy as np
 from delivery.control.schedule import FleetProblem, Parcel, Timetable, make_day
 from delivery.game.alphabeta import alphabeta_search
 from delivery.game.evaluation import MultiFeatureEvaluator
+from delivery.game.rivals import assigned_rival_eval, rival_target
 from delivery.game.window import AGENT, RIVAL, WindowGame
-from delivery.search.problem import WAIT
+from delivery.search.problem import TELEPORT, WAIT
 from delivery.sim.env import DeliveryEnv
 from delivery.world.grid import GridWorld
 
 
 def distance(a, b):
     return abs(a[0] - b[0]) + abs(a[1] - b[1])
-
-
-def rival_evaluation(state, game):
-    """Score the courier from the assigned rival's perspective as MIN."""
-    goal = min(game.stops, key=lambda cell: distance(state.agent_pos, cell))
-    if game.instance.adversary == "blocker":
-        target = goal
-    elif game.instance.adversary == "interceptor":
-        target = tuple((a + b) // 2 for a, b in zip(state.agent_pos, goal))
-    else:
-        target = state.agent_pos
-    return 10 * distance(state.rival_pos, target) + distance(state.rival_pos, state.agent_pos)
 
 
 def move_rival(router, game, env):
@@ -36,13 +25,17 @@ def move_rival(router, game, env):
         game.window_center = env.agent_pos
         state = game.initial_state(agent_pos=env.agent_pos, rival_pos=env.rival_pos, turn=RIVAL,
                                    delivered_mask=env.delivered_mask, extra_state=env.extra_state)
-        decision = alphabeta_search(game, state, env.rival_depth, rival_evaluation)
+        decision = alphabeta_search(game, state, env.rival_depth, assigned_rival_eval)
         action = decision.best_action
     else:
-        goal = min(game.stops, key=lambda cell: distance(env.agent_pos, cell))
-        target = goal if game.instance.adversary in {"blocker", "interceptor"} else env.agent_pos
+        target = rival_target(game, env.agent_pos, env.delivered_mask)
+        if not router.world.passable[target]:
+            target = min((tuple(pos) for pos in np.argwhere(router.world.passable)), key=lambda pos: distance(pos, target))
         path = router.leg(env.rival_pos, target)
         action = path.plan[0] if path.plan else WAIT
+        if action == TELEPORT:
+            env.step_rival()
+            return
     env.step_rival(action if action is not None else WAIT)
 
 
@@ -63,6 +56,7 @@ def play_route(router, start, goals, seed, risk=None, weights=None, rival=True, 
     actions = iter(route.plan or ())
     trajectory = [start]
     rival_path = [env.rival_pos]
+    handoffs = {cell: 0.0 for cell in goals if cell == start}
     replans = slips = 0
     reason = "STEP_LIMIT"
     for _ in range(max_steps):
@@ -80,14 +74,22 @@ def play_route(router, start, goals, seed, risk=None, weights=None, rival=True, 
             decision = alphabeta_search(game, state, instance.adversary_search_depth, evaluator)
             if decision.best_action is not None:
                 action = decision.best_action
-        expected = world.neighbor_table[world.idx(*env.agent_pos), action] if action != WAIT else -1
+        if action == TELEPORT:
+            expected = router.twists.tunnel_exit(env.agent_pos, world)
+        elif action == WAIT:
+            expected = env.agent_pos
+        else:
+            neighbor = world.neighbor_table[world.idx(*env.agent_pos), action]
+            expected = world.rc(neighbor) if neighbor >= 0 else None
         _, _, event = env.step(action)
+        for stop_index in event["new_deliveries"]:
+            handoffs[env.stops[stop_index]] = event["total_cost"]
         for _ in range(1 + extra_rival_moves):
             move_rival(router, game, env)
         trajectory.append(env.agent_pos)
         rival_path.append(env.rival_pos)
         slips += int(event["slipped"])
-        if not env.done and (event["slipped"] or action != planned_action or expected != world.idx(*env.agent_pos)):
+        if not env.done and (event["slipped"] or action != planned_action or expected != env.agent_pos):
             remaining = tuple(cell for idx, cell in enumerate(goals) if not env.delivered_mask & (1 << idx))
             route = (router.leg(env.agent_pos, remaining[0], risk) if len(remaining) == 1
                      else router.plan(env.agent_pos, remaining, risk, ordered=ordered))
@@ -100,7 +102,8 @@ def play_route(router, start, goals, seed, risk=None, weights=None, rival=True, 
     return {"status": reason, "cost": env.total_cost, "steps": env.step_count, "replans": replans, "slips": slips,
             "planned_route": planned_route, "route": trajectory, "rival": rival_path,
             "delivered": env.delivered_mask.bit_count(),
-            "delivered_cells": [cell for index, cell in enumerate(goals) if env.delivered_mask & (1 << index)]}
+            "delivered_cells": [cell for cell in goals if cell in handoffs],
+            "handoffs": [{"cell": cell, "elapsed_cost": elapsed} for cell, elapsed in handoffs.items()]}
 
 
 def naive_assignment(parcels, model):
@@ -195,14 +198,15 @@ def simulate_day(router, settings, risk_model, day=0, configuration="C2", disrup
             elif result["status"] == "INTERCEPTED":
                 available_at[trip.vehicle] = (slot + 1) * slot_budget
             available_at[trip.vehicle] = max(available_at[trip.vehicle], start_time + round_cost)
-            finish_slot = int((start_time + result["cost"]) // slot_budget)
-            dropped = result["delivered_cells"]
+            handoffs = {handoff["cell"]: handoff["elapsed_cost"] for handoff in result["handoffs"]}
             for parcel in jobs:
-                on_time = parcel.cell in dropped and parcel.earliest <= finish_slot <= parcel.latest
+                elapsed = handoffs.get(parcel.cell)
+                finish_slot = None if elapsed is None else int((start_time + elapsed) // slot_budget)
+                on_time = finish_slot is not None and parcel.earliest <= finish_slot <= parcel.latest
                 del pending[parcel.id]
                 deliveries.append({"parcel": parcel.id, "kind": parcel.kind, "cell": parcel.cell,
                                    "vehicle": trip.vehicle, "slot": slot, "wave": trip.wave, "finish_slot": finish_slot,
-                                   "on_time": on_time, "delivered": parcel.cell in dropped,
+                                   "on_time": on_time, "delivered": finish_slot is not None,
                                    "risk": float(risk_map[parcel.cell])})
             route_cost += round_cost
             changes.append({"slot": slot, "wave": trip.wave, "vehicle": trip.vehicle, "event": "trip",

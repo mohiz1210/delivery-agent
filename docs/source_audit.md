@@ -1,5 +1,7 @@
 # Source Document Audit: CS-370 Open Ended Lab (OEL)
 
+This archived audit describes the earlier four-page brief. The current submission follows the three-page OEL brief, the four-page semester brief, and the combined instructor generator. See [the current verification](verification.md).
+
 **Date of Audit:** 2026-11-24  
 **Project:** Autonomous Delivery Agent under Uncertainty and Competition  
 **Course:** CS-370 Artificial Intelligence, Fall 2026  

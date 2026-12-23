@@ -1,24 +1,18 @@
 {
-  "stamp": "Muhammad Waleed Ahmed (513303) | Ahmad Raza (522356) | Ali Hamza (514549)",
-  "selected_candidate": "route_heavy",
-  "tuning_scenario_indices": [
-    100,
-    101,
-    102,
-    103,
-    104,
-    105,
-    106,
-    107
+  "stamp": "Abdul Mohiz (534658) | Alyan Khan (534664) | Ammar Hassan (534672)",
+  "instance_id": "79d1e83c",
+  "selected_candidate": "balanced",
+  "tuning_seeds": [
+    8001,
+    8002,
+    8003,
+    8004
   ],
-  "disjoint_from_eval_indices": "0..49",
-  "win_rate": 0.5,
-  "mean_cost": 271.375,
   "weights": {
     "w_delivered": 350.0,
-    "w_remaining_route": -380.0,
-    "w_rival_dist": 130.0,
-    "w_mobility": 50.0,
-    "w_cost_margin": 40.0
+    "w_remaining_route": -300.0,
+    "w_rival_dist": 180.0,
+    "w_mobility": 70.0,
+    "w_cost_margin": 50.0
   }
 }

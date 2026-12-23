@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
-from instructor.oel_instance import make_project_extension
+from oel_instance import make_project_extension
 
 
 EVENTS = ("road_closure", "vehicle_breakdown", "rush_parcel", "depot_outage", "rival_swarm")

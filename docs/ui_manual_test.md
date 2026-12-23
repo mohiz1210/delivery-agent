@@ -1,13 +1,11 @@
 # Streamlit UI Manual Verification & Screenshot Checklist (§7.7, M10.4)
 
-**Group:** Muhammad Waleed Ahmed (513303) | Ahmad Raza (522356) | Ali Hamza (514549)  
 **Launch Command:** `uv run streamlit run delivery/ui/app.py`
 
 ---
 
 ## 1. Functional Verification Checklist
 
-- [ ] **Group Stamp & Identity:** Confirm `Muhammad Waleed Ahmed (513303) | Ahmad Raza (522356) | Ali Hamza (514549)` is visible in the top header, bottom footer, and on all three tabs (`1. Planning & Execution`, `2. Rival Game`, `3. LLM Dispatcher`).
 - [ ] **All Search Algorithms:** Run `Plan Route` in Tab 1 for `astar` (`own`, `b2`, `b1`, `zero`), `ucs`, `greedy`, `bfs`, `dls`, and `ids`; confirm `dls` with small depth limit (`5`) reports `CUTOFF` honestly without faking success.
 - [ ] **Step-by-Step Execution:** Click `Step`, `Play`, and `Reset` in Tab 1; confirm live map redraws and event log records slips, costs, and replans.
 - [ ] **Live Slip Change:** Adjust `Slip Probability (p)` slider (e.g. `0.23` -> `0.0` -> `0.40`); confirm previous execution state resets and no stale metrics remain.

@@ -31,6 +31,7 @@ def build_project_report(data, output):
     def page():
         canvas.setFont("Times-Roman", 8)
         canvas.drawString(MARGIN, 30, "CS-370 Semester Project" + (" — preview" if data["quick"] else ""))
+        canvas.drawCentredString(WIDTH / 2, 18, STAMP)
         canvas.drawRightString(WIDTH - MARGIN, 30, str(canvas.getPageNumber()))
         canvas.showPage()
 
@@ -61,18 +62,18 @@ def build_project_report(data, output):
                   f"can be reserved per slot. Daily demand is {settings['parcels_per_day']} parcels and stress demand "
                   f"is {settings['stress_parcels']}. The demand generator uses dated requests at the CMS city stops."),
         paragraph(f"<b>Disruptions.</b> {escape(disruptions)}. "
-                  "A closure changes legal traversals, a rush request adds demand, and a breakdown removes a vehicle "
-                  "from subsequent dispatches. The day scheduler reruns over pending jobs."),
+                  "A depot outage reduces available bays, a rush request adds demand, and a rival swarm grants extra rival moves "
+                  "per courier step. The day scheduler reruns over pending jobs."),
     ], [
         heading("II. PEAS AND ARCHITECTURE"),
         paragraph("<b>Performance.</b> Maximize on-time handoffs and minimize route cost and interceptions, subject "
                   "to slot limits, class restrictions and depot capacity."),
-        paragraph("<b>Environment.</b> A partly observable, sequential, discrete multi-agent city with weighted terrain. "
+        paragraph("<b>Environment.</b> A fully observable, sequential, discrete multi-agent city with weighted terrain. "
                   "Movement can slip. Dispatch demand and disruption status change during the day."),
         paragraph("<b>Actuators.</b> Assign or hold parcels, issue a route, move one cardinal step, wait, "
                   "or recompute the remaining assignments."),
-        paragraph("<b>Sensors.</b> Vehicle positions and realized moves, parcel state, observed disruptions, fog "
-                  "visibility, congestion evidence and rival location within the tactical window."),
+        paragraph("<b>Sensors.</b> Vehicle positions and realized moves, parcel state, observed disruptions, "
+                  "congestion evidence and rival location within the tactical window."),
         paragraph("<b>OEL reuse.</b> A common Router exposes plan(start, goals) and cost(a, b). It uses the OEL grid, "
                   "street masks, admissible spanning-tree heuristic and A*. Risk adds a nonnegative entry surcharge "
                   "so the original relaxed bound remains admissible. Cost lookups used by the CSP are cached."),
@@ -116,7 +117,7 @@ def build_project_report(data, output):
         ("Capacity", "Total package units cannot exceed vehicle capacity between successive depot reloads."),
         ("Travel and sequence", "Each trip has an ordered stop template with an A* cost check for outbound, inter-stop and return travel."),
         ("Charging bays", "A slot reserves at most the available number of vehicles. Each vehicle's reload waves are serial."),
-        ("Fog twist", "Trips reserve four extra cost units per delivery address outside the depot's initial view."),
+        ("Wind drift", "Trips reserve recovery time based on exposed moves. Tunnel links enter the OEL cost check."),
     )
     y = block(canvas, MARGIN, top, BODY_WIDTH, heading("IV. TASK 2 — FLEET SCHEDULING"),
               *table("III", "CSP constraints", ("Constraint", "Enforcement"), constraints, (132, 392)),
@@ -125,7 +126,7 @@ def build_project_report(data, output):
                       for r in data["scheduling"]], (74, 68, 127, 81, 79, 95)))
     columns(y, [
         paragraph("Each variable is a parcel. Its domain is a vehicle, slot and reload wave. An assigned wave "
-                  "follows a depot-based route template. We bound its travel and fog allowance with nominal cost "
+                  "follows a depot-based route template. We bound its travel and wind allowance with nominal cost "
                   f"budget {data['wave_budget']} and use {settings['waves_per_slot']} waves per reserved vehicle and slot."),
         paragraph("This model permits many parcels in one slot and reuses vehicle capacity after a depot reload. "
                   "Parcels sharing a destination may be unloaded at the same stop. The instructor provides the slot "
@@ -192,8 +193,9 @@ def build_project_report(data, output):
               if example else [paragraph("The tested origin-destination pairs retained the same route under this risk evidence.")])
     columns(y, cols, detail)
     if example:
-        block(canvas, MARGIN, y - 140, BODY_WIDTH,
-              *figure(output, "risk_routes", "Fig. 3. Nominal and risk-aware A* routes.", width=BODY_WIDTH))
+        width = BODY_WIDTH * .85
+        block(canvas, (WIDTH - width) / 2, y - 110, width,
+              *figure(output, "risk_routes", "Fig. 3. Nominal and risk-aware A* routes.", width=width))
     page()
 
     rows = [(r["configuration"], ci(r["on_time_rate"], 100, 1), ci(r["cost"]), ci(r["interceptions"]))
@@ -206,15 +208,21 @@ def build_project_report(data, output):
                      [(r["request"], r["expected_tool"], r["actual_tool"] or "None", r["status"])
                       for r in data["dispatcher"]], (240, 98, 106, 80)))
     ordinary = [r for r in data["dispatcher"] if not r["fault_injection"]]
+    live = data.get("live_dispatcher", [])
     columns(y, [
         paragraph("C0 dispatches FIFO with the nominal OEL cost and safety eligibility. C1 optimizes assignments "
                   "with the CSP. C2 adds risk-aware routing. Between trips, vehicle slip and rival encounters affect "
                   "realized cost and parcel handoff time. The simulator keeps completed work when scheduling again."),
     ], [
-        paragraph(f"The ten-request check recorded {sum(r['wrong_tool'] for r in ordinary)} wrong-tool choices "
-                  f"and {sum(r['status'] == 'REJECTED' for r in ordinary)} rejected calls. A schema and instance "
+        paragraph(f"The ten-request check met {sum(r['passed'] for r in ordinary)} expected outcomes, with "
+                  f"{sum(r['wrong_tool'] for r in ordinary)} wrong-tool choices, "
+                  f"{sum(r['status'] == 'REJECTED' for r in ordinary)} rejected calls and "
+                  f"{sum(r['status'] == 'ERROR' for r in ordinary)} provider errors. A schema and instance "
                   "validator rejects invalid stop IDs, unknown events and invented risk variables before execution. "
                   "Offline rules are deterministic. Scripted fault injections verify safeguards independently of live model quality."),
+        *([paragraph(f"The separate {escape(data['live_provider'])} run passed {sum(r['passed'] for r in live)} "
+                     f"of {len(live)} requests and recorded {sum(r['status'] == 'ERROR' for r in live)} provider errors. "
+                     "The live trace includes these errors and all responses received.")] if live else []),
     ])
     page()
 

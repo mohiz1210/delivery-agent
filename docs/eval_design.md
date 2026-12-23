@@ -1,6 +1,5 @@
 # Evaluation Function Design (§7.5, M7.3)
 
-**Group:** Muhammad Waleed Ahmed (513303) | Ahmad Raza (522356) | Ali Hamza (514549)
 
 ---
 

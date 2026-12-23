@@ -1,7 +1,6 @@
 # Heuristic Design Document (§7.4, M5.1)
 
 **Project:** CS-370 Artificial Intelligence (Fall 2026) Open-Ended Lab  
-**Group:** Muhammad Waleed Ahmed (513303), Ahmad Raza (522356), Ali Hamza (514549)  
 **Assigned Twists:** `fog_partial_observability` ($\rho=4$), `one_way_streets` (~25% directed)  
 **Approved Third Twist:** `fragile_parcel` (mud/ford cells illegal until stop $(5, 15)$ is delivered)
 

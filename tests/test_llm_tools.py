@@ -12,7 +12,8 @@ def test_tool_schemas_well_formed():
 
 
 def test_plan_route_and_simulate_deterministic():
-    tb = DispatcherToolbox()
+    routes = []
+    tb = DispatcherToolbox(on_route=routes.append)
     r1 = tb.execute("plan_route", {"algorithm": "astar", "heuristic": "own"})
     r2 = tb.execute("plan_route", {"algorithm": "astar", "heuristic": "own"})
 
@@ -25,6 +26,9 @@ def test_plan_route_and_simulate_deterministic():
     assert sim1["status"] == "SUCCESS"
     assert sim1["cost"] == pytest.approx(r1["cost"])
     assert sim1["cost"] == pytest.approx(sim2["cost"])
+    assert routes[-1].route_kind == "executed"
+    assert routes[-1].trajectory == routes[0].trajectory
+    assert routes[-1].delivered_mask.bit_count() == len(tb.instance.delivery_stops)
 
 
 def test_inspect_twists_and_invalid_args():

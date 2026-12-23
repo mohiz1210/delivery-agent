@@ -1,6 +1,7 @@
 # Part C Game Formalisation: Reduced Window Adversarial Delivery Game (§7.3, §7.5, D7, D12, M6.1)
 
-**Group:** Muhammad Waleed Ahmed (513303) | Ahmad Raza (522356) | Ali Hamza (514549)  
+This note describes the earlier reference city. See the current reports for city 79d1e83c.
+
 **Canonical Instance:** `432382d9` ($22 \times 22$, assigned adversary: `chaser`, depth `6` plies)
 
 ---

@@ -19,6 +19,7 @@ def depth_limited_search(
     shared_metrics: Optional[Metrics] = None,
     start_time: Optional[float] = None,
     check_cycle: bool = True,
+    prune_revisits: bool = False,
 ) -> SearchResult:
     """Executes Depth-Limited Search to a specified depth bound.
 
@@ -26,6 +27,9 @@ def depth_limited_search(
     - SUCCESS: Goal found at or before depth_limit.
     - CUTOFF: Goal not found, but at least one branch was truncated by depth_limit.
     - FAILED: Entire reachable space searched without finding goal and without any cutoff.
+
+    When prune_revisits is enabled, track the shallowest expanded depth of each
+    state. A lower depth can reopen a state and explore more of its successors.
     """
     active_limits = limits or Limits()
     metrics = shared_metrics or Metrics()
@@ -58,11 +62,18 @@ def depth_limited_search(
     initial_succs = problem.successors(root.state)
     stack.append((root, initial_succs, 0))
     on_path: Set[Tuple[int, int, int, Tuple[Any, ...]]] = {root.state} if check_cycle else set()
+    # A shallower visit leaves at least as many moves available from the same state.
+    # With a cost or storage cap, retain the bounded-memory path-only search.
+    best_depth = (
+        {root.state: 0}
+        if prune_revisits and active_limits.max_cost is None and active_limits.max_stored_records is None
+        else None
+    )
 
     cutoff_occurred = False
 
     while stack:
-        current_stored = len(stack) + len(on_path)
+        current_stored = len(stack) + len(on_path) + (len(best_depth) if best_depth is not None else 0)
         if current_stored > metrics.peak_stored:
             metrics.peak_stored = current_stored
         if active_limits.max_stored_records and current_stored > active_limits.max_stored_records:
@@ -118,6 +129,8 @@ def depth_limited_search(
                 metrics=metrics,
             )
 
+        if best_depth is not None and best_depth.get(next_state, depth_limit + 1) <= child_node.depth:
+            continue
         if child_node.depth >= depth_limit:
             cutoff_occurred = True
             continue
@@ -132,6 +145,8 @@ def depth_limited_search(
             )
 
         metrics.expanded_nodes += 1
+        if best_depth is not None:
+            best_depth[next_state] = child_node.depth
         child_succs = problem.successors(child_node.state)
         if check_cycle:
             on_path.add(child_node.state)

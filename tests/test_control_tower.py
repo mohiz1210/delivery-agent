@@ -24,7 +24,7 @@ def tower():
 def test_official_fleet_capacity_capabilities_and_bays(tower):
     router, settings, _ = tower
     assert (settings.fleet_size, settings.vehicle_capacity, settings.parcels_per_day, settings.stress_parcels) == (
-        4, 4, 60, 134
+        5, 5, 50, 125
     )
     timetable = Timetable(router, settings)
     trips = list(timetable.trips())
@@ -56,8 +56,9 @@ def test_official_disruptions_replan_with_added_demand(tower):
     router, settings, risk = tower
     result = simulate_day(router, settings, risk, day=0, disruption="all")
     assert [change["event"] for change in result["changes"]] == ["initial", *settings.disruption_events]
-    assert result["parcels"] == settings.parcels_per_day + 5
-    assert result["changes"][1]["closed_edge"]
+    assert result["parcels"] == settings.parcels_per_day + 6
+    assert result["changes"][1]["event"] == "depot_outage"
+    assert result["changes"][-1]["event"] == "rival_swarm"
     assert len(result["deliveries"]) + result["undispatched"] == result["parcels"]
     assert 0 <= result["on_time_rate"] <= 1
 

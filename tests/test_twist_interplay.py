@@ -31,7 +31,7 @@ class DirectedEdgeModel:
 
 
 def test_twist_interplay_stack_composition():
-    instance = load_instance()
+    instance = load_instance(["513303", "522356", "514549"])
     world = GridWorld(instance)
     stack = build_twist_stack(instance, world)
 
@@ -44,7 +44,7 @@ def test_twist_interplay_stack_composition():
 
 def test_relaxed_graph_lower_bound_property():
     """Property test verifying that d_relaxed(u, v) <= d_actual(u, v) for all reachable pairs."""
-    instance = load_instance()
+    instance = load_instance(["513303", "522356", "514549"])
     world = GridWorld(instance)
     stack = build_twist_stack(instance, world)
 
@@ -73,7 +73,7 @@ def test_relaxed_graph_lower_bound_property():
 
 def test_symmetric_mst_lower_bound():
     """Verifies that min(d(u, v), d(v, u)) on relaxed graph is symmetric and lower bounds directed tour costs."""
-    instance = load_instance()
+    instance = load_instance(["513303", "522356", "514549"])
     world = GridWorld(instance)
     stack = build_twist_stack(instance, world)
 

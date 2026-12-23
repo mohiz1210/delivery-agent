@@ -72,6 +72,7 @@ def table(number, title, headers, rows, widths, padding=6):
 def next_page(canvas, quick):
     canvas.setFont("Times-Roman", 8)
     canvas.drawString(MARGIN, 32, f"{'Preview  |  ' if quick else ''}CS-370 Artificial Intelligence OEL")
+    canvas.drawCentredString(WIDTH / 2, 19, STAMP)
     canvas.drawRightString(WIDTH - MARGIN, 32, str(canvas.getPageNumber()))
     canvas.showPage()
 
@@ -97,8 +98,8 @@ def build_report(data, output):
         f"<b>Abstract—</b> We model multi-stop delivery on a CMS-seeded terrain grid, implement six search algorithms "
         f"and compare them on the canonical city and {data['scenario_count']} independent scenarios. "
         "We test an admissible heuristic combining a relaxed spanning tree and farthest-stop reach, evaluate "
-        "the effect of removing a component, and demonstrate route execution under partial observation."
-    ), paragraph("<b>Index Terms—</b> A*, heuristic search, PEAS, path planning, partial observability."))
+        "the effect of removing a component, and demonstrate route execution with stochastic drift."
+    ), paragraph("<b>Index Terms—</b> A*, heuristic search, PEAS, path planning, stochastic motion."))
 
     block(canvas, MARGIN, top, COLUMN,
           heading("I. PROBLEM MODELLING"),
@@ -109,20 +110,20 @@ def build_report(data, output):
           paragraph("<b>Performance.</b> Deliver all parcels while minimising terrain and protected-crossing costs. "
                     "During execution, the number of completed deliveries and failed or repeated actions also matter."),
           paragraph("<b>Environment.</b> A grid city has four cardinal neighbours, obstacles, weighted terrain, "
-                    "one-way streets, limited visibility and a fragile parcel. The courier operates alone in the OEL."),
+                    "wind-exposed terrain, a bidirectional tunnel and a fragile parcel. The courier operates alone in the OEL."),
           paragraph("<b>Actuators.</b> Move north, east, south or west. The simulator also permits waiting. "
-                    "Entering a stop delivers its parcel automatically."),
-          paragraph("<b>Sensors.</b> Own position, delivery state and nearby terrain and street direction. "
-                    "The courier retains previously seen cells. Destination coordinates are known in advance."),
-          paragraph("<b>Classification.</b> The online city is partially observable under fog, sequential because "
+                    "Use a tunnel action at either portal. Entering a stop delivers its parcel automatically."),
+          paragraph("<b>Sensors.</b> Own position, delivery state and the city map. "
+                    "Destination and portal coordinates are known in advance."),
+          paragraph("<b>Classification.</b> The assigned city is fully observable and sequential because "
                     "actions affect future access and delivery state, static because terrain and street rules remain "
                     "fixed, discrete in position and action, and single-agent. Zero-slip planning is deterministic. "
                     "The online simulation is stochastic when movement slip is enabled."),
-          *figure(output, "fog", "Fig. 1. Executed route with online fog replanning.", width=202))
+          *figure(output, "fog", "Fig. 1. Executed route with stochastic replanning.", width=202))
     block(canvas, RIGHT, top, COLUMN,
           heading("II. AGENT AND WORLD REPRESENTATION"),
           paragraph("<b>Agent type.</b> A utility-based courier uses a model of the observed city and minimises "
-                    "cost among routes that complete delivery. It revises its model as the observable area expands."),
+                    "cost among routes that complete delivery. It replans when the realized move differs from the nominal plan."),
           paragraph(f"<b>Reflex comparison.</b> The zero-slip reflex run {'completed' if reflex['success'] else 'failed'} "
                     f"after {reflex['steps']} steps. Outcome: {escape(str(reflex['reason'] or 'all parcels delivered'))}. "
                     f"Final positions: {escape(str(reflex['tail']))}. The baseline picks actions from local cues "
@@ -139,15 +140,15 @@ def build_report(data, output):
           heading("III. SEARCH FORMULATION"),
           paragraph("<b>State and goal.</b> A state contains row, column, a delivered-parcel bitmask and the fragile "
                     "delivery flag when active. The depot and initial mask define the start. The goal is a full mask. "
-                    "A legal cardinal move must respect bounds, obstacles and one-way street directions. Its cost is "
-                    "the destination terrain cost plus any protected-crossing surcharge."),
-          paragraph("<b>Fragile parcel.</b> The original rule prohibits mud and ford before the fragile delivery. "
-                    "On the canonical grid this strands the vehicle in a road/grass region containing no stop. "
-                    "The implemented variant instead charges eight extra units to enter mud or ford before delivery "
-                    "of the first stop. The strict rule remains available. The variant requires instructor confirmation."),
-          paragraph("<b>Fog.</b> The online planner builds a snapshot of the observed world. Unknown cells are assumed "
-                    "passable at the cheapest terrain cost and unknown streets are assumed bidirectional. "
-                    "Observed obstacles and directions override these estimates. Discovery triggers replanning. "
+                    "A legal cardinal move must respect bounds and obstacles. Its cost is "
+                    "the destination terrain cost plus any wind and protection surcharges."),
+          paragraph("<b>Fragile parcel.</b> The instructor-approved rule charges eight extra units to enter mud or ford "
+                    "while the fragile parcel is onboard. "
+                    "The state flag is set on delivery "
+                    "at the first assigned stop."),
+          paragraph("<b>Wind and tunnels.</b> Non-east cardinal moves from grass and ford incur a one-unit steering cost. "
+                    "During stochastic execution, a legal eastward gust can divert an unslipped move with probability 0.15. "
+                    "A seeded portal pair adds a bidirectional action paying the exit terrain cost. "
                     "The nominal comparisons on the following page hold the fully known map fixed across algorithms."),
           paragraph("<b>Algorithms.</b> BFS uses a FIFO frontier, UCS orders by cumulative path cost, "
                     "DLS uses depth-first search with a depth bound, and IDS increases the depth bound with on-path "
@@ -155,7 +156,7 @@ def build_report(data, output):
           *figure(output, "bfs", "Fig. 3. Canonical BFS route."))
     block(canvas, RIGHT, page_top, COLUMN,
           heading("IV. CUSTOM HEURISTIC"),
-          paragraph("<b>Relaxation.</b> Ignore one-way and fragility restrictions and their surcharges, but retain "
+          paragraph("<b>Relaxation.</b> Ignore restrictions and surcharges, but retain tunnel edges, "
                     "obstacles and base entry costs. Let d(a,b) be the resulting directed distance. The graph allows "
                     "bidirectional movement, but costs can differ by direction because the destination determines cost."),
           paragraph("<b>Construction.</b> Let U be the undelivered stops and p the current position. Compute the "
@@ -209,7 +210,7 @@ def build_report(data, output):
                     "minimum-cost guarantee. A depth-first frontier uses little storage, but the search may spend "
                     "its expansion budget before it finds a route."),
           paragraph(f"<b>Unsolved outcomes.</b> {escape(limits or 'All random cases completed within the limits.')}"),
-          paragraph(f"<b>Online fog run.</b> The planner initially saw {fog['initially_visible']} cells. The "
+          paragraph(f"<b>Stochastic execution.</b> The planner initially saw {fog['initially_visible']} cells. The "
                     f"simulation used slip probability {city['slip']:.2f}, delivered {fog['delivered']} parcels in "
                     f"{fog['steps']} steps, and cost {fog['cost']:.1f}. It replanned {fog['replans']['fog_discovery']} "
                     f"times after fog discoveries and {fog['replans']['slip']} times after motion deviations."))
@@ -241,7 +242,7 @@ def build_report(data, output):
         weighted_text = "This run did not measure a case that was both faster and more costly."
     block(canvas, MARGIN, top, COLUMN,
           heading("A. Baselines and Weighted A*"),
-          paragraph("Manhattan uses the distance to the nearest remaining stop times the cheapest entry cost. "
+          paragraph("The nearest-stop Manhattan bound also considers a one-step tunnel shortcut. "
                     "The farthest baseline uses the maximum relaxed distance alone. Removing that term from the "
                     "custom heuristic leaves the MST-only ablation. Table III uses paired scenarios to keep city "
                     "difficulty comparable."),
@@ -257,7 +258,7 @@ def build_report(data, output):
                     "the raw measurements. Outputs are grouped under <font face='Courier'>results/oel/</font>. "
                     "The CLI permits a stop, a terrain price or a twist to be changed for the viva."),
           paragraph("Exact search gives a controlled comparison on the known nominal city. The online agent continues "
-                    "to revise its route when fog reveals cheaper terrain, blocked routes or one-way restrictions. "
+                    "to revise its route when a slip or gust changes its position. "
                     "Peak-memory limits can reverse the relative usefulness of best-first and depth-first search."),
           heading("REFERENCES"),
           paragraph("[1] S. Russell and P. Norvig, <i>Artificial Intelligence: A Modern Approach</i>, "

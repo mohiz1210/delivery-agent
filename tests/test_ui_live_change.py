@@ -8,7 +8,7 @@ from delivery.cli import cmd_rerun
 from delivery.ui.backend import build_configured_instance, compute_config_hash, run_ui_plan
 
 
-def test_live_change_cache_invalidation_and_fast_rerun():
+def test_live_change_cache_invalidation_and_fast_rerun(reference_ui_city):
     base_cfg = {"algo": "astar", "heuristic": "own", "slip_p": 0.23, "start": [4, 20], "twists": ["one_way_streets"]}
     mod_cfg = {"algo": "astar", "heuristic": "own", "slip_p": 0.0, "start": [4, 20], "twists": ["one_way_streets"]}
     twist_cfg = {"algo": "astar", "heuristic": "own", "slip_p": 0.23, "start": [4, 20], "twists": []}

@@ -1,6 +1,7 @@
 """Tests for Provider-Agnostic LLM Client and Record-Replay Cache (§7.6, M8.1)."""
 
 import json
+from io import BytesIO
 from pathlib import Path
 
 import pytest
@@ -9,6 +10,7 @@ from delivery.llm.client import (
     LLMResponse,
     MockClient,
     OpenAICompatibleClient,
+    POLLINATIONS_BASE_URL,
     ReplayClient,
     compute_cache_key,
     sanitize_secrets,
@@ -65,3 +67,17 @@ def test_openai_client_repr_hides_api_key(monkeypatch):
     client = OpenAICompatibleClient()
     assert "sk-verysecret" not in repr(client)
     assert sanitize_secrets("Bearer tok1234567890abc") == "Bearer [REDACTED_TOKEN]"
+
+
+def test_pollinations_balance_notice_raises_without_caching(monkeypatch, tmp_path):
+    monkeypatch.setenv("LLM_API_KEY", "test-only-key")
+    reply = BytesIO(b'{"choices":[{"message":{"content":"Balance too low"}}]}')
+    reply.headers = {"X-Pollinations-Notice": "INSUFFICIENT_BALANCE"}
+    monkeypatch.setattr("urllib.request.urlopen", lambda request, timeout: reply)
+    cache = tmp_path / "llm_cache.jsonl"
+    client = OpenAICompatibleClient(base_url=POLLINATIONS_BASE_URL, cache_path=cache)
+
+    with pytest.raises(RuntimeError, match="Pollinations has insufficient balance"):
+        client.generate([{"role": "user", "content": "Plan a route."}])
+
+    assert not cache.exists()

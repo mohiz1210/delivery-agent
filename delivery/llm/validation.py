@@ -44,6 +44,13 @@ class ArgumentValidator:
         """Returns None if valid, or a machine-readable JSON error string if invalid."""
         if not isinstance(args, dict):
             return self._reject(tool_name, "INVALID_SCHEMA", "Tool arguments must be a JSON object.")
+        allowed = {
+            "plan_route": {"algorithm", "heuristic", "constraints"},
+            "simulate": {"plan", "slip_p", "seed"},
+            "inspect_twists": {"pos", "fragile_delivered"},
+        }
+        if tool_name in allowed and args.keys() - allowed[tool_name]:
+            return self._reject(tool_name, "UNKNOWN_ARGUMENT", "Tool arguments include unsupported fields.")
 
         if tool_name == "plan_route":
             return self._validate_plan_route(args)
@@ -73,6 +80,8 @@ class ArgumentValidator:
         c = args.get("constraints") or {}
         if not isinstance(c, dict):
             return self._reject("plan_route", "INVALID_CONSTRAINTS", "'constraints' must be an object.")
+        if c.keys() - {"avoid_terrains", "forbidden_cells", "target_stops", "max_cost", "return_to_depot"}:
+            return self._reject("plan_route", "UNKNOWN_CONSTRAINT", "Routing constraints include unsupported fields.")
 
         # avoid_terrains
         avoid = c.get("avoid_terrains") or []
@@ -161,8 +170,8 @@ class ArgumentValidator:
             return self._reject("simulate", "INVALID_PLAN", "'plan' must be a non-empty list of actions.")
         for act in plan:
             if isinstance(act, int) and not isinstance(act, bool):
-                if not (0 <= act <= 4):
-                    return self._reject("simulate", "INVALID_ACTION_CODE", f"Action code {act} out of range 0..4.")
+                if act not in ACTION_BY_NAME.values():
+                    return self._reject("simulate", "INVALID_ACTION_CODE", f"Unknown action code {act}.")
             elif isinstance(act, str):
                 if act.upper() not in ACTION_BY_NAME:
                     return self._reject("simulate", "INVALID_ACTION_NAME", f"Unknown action '{act}'.")

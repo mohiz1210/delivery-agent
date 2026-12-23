@@ -25,6 +25,7 @@ from delivery.search.problem import (
     EAST,
     NORTH,
     SOUTH,
+    TELEPORT,
     WAIT,
     WEST,
     DeliveryProblem,
@@ -35,7 +36,6 @@ from delivery.world.grid import GridWorld
 
 AGENT = 0  # MAX player
 RIVAL = 1  # MIN player
-TELEPORT = 5  # Twist-specific action for teleport_tunnels
 
 UTILITY_M = 10_000.0  # Terminal magnitude >> max |f(s)| (<= 1,000.0)
 
@@ -272,7 +272,7 @@ class WindowGame:
         if actor == AGENT and self.has_teleport and pos in self.tunnel_pairs:
             dest = self.tunnel_pairs[pos]
             if self.world.in_bounds(dest[0], dest[1]) and self.world.passable[dest[0], dest[1]]:
-                if self.in_window(dest):
+                if self.in_window(dest) and self.twists.is_action_legal(pos, TELEPORT, dest, state.extra_state, self.world):
                     legal.append(TELEPORT)
 
         return legal
@@ -283,8 +283,12 @@ class WindowGame:
             r, c = state.agent_pos
             if action == TELEPORT and self.has_teleport and (r, c) in self.tunnel_pairs:
                 next_pos = self.tunnel_pairs[(r, c)]
-                step_cost = float(self.world.cost_map[next_pos])
-                next_extra = state.extra_state
+                step_cost = self.twists.compute_step_cost(
+                    state.agent_pos, action, next_pos, float(self.world.cost_map[next_pos]), state.extra_state, self.world,
+                )
+                next_extra = self.twists.update_extra_state(
+                    state.extra_state, action, state.agent_pos, next_pos, self.world,
+                )
             elif action == WAIT:
                 next_pos = (r, c)
                 step_cost = 3.0

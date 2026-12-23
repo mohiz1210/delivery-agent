@@ -10,7 +10,7 @@ from delivery.world.grid import GridWorld
 
 
 def test_fog_initialization_and_window():
-    instance = load_instance()
+    instance = load_instance(["513303", "522356", "514549"])
     world = GridWorld(instance)
     fog = FogTwist(radius=4)
     fog.initialize(instance, world)
@@ -30,7 +30,7 @@ def test_fog_initialization_and_window():
 
 
 def test_fog_compute_percept():
-    instance = load_instance()
+    instance = load_instance(["513303", "522356", "514549"])
     world = GridWorld(instance)
     fog = FogTwist(radius=4)
     fog.initialize(instance, world)
@@ -48,7 +48,7 @@ def test_fog_compute_percept():
 
 
 def test_fog_optimistic_costs():
-    instance = load_instance()
+    instance = load_instance(["513303", "522356", "514549"])
     world = GridWorld(instance)
     fog = FogTwist(radius=4)
     fog.initialize(instance, world)
@@ -63,7 +63,7 @@ def test_fog_optimistic_costs():
 
 
 def test_fog_llm_tool():
-    instance = load_instance()
+    instance = load_instance(["513303", "522356", "514549"])
     world = GridWorld(instance)
     fog = FogTwist(radius=4)
     fog.initialize(instance, world)
@@ -79,7 +79,7 @@ def test_fog_llm_tool():
 
 
 def test_fog_render_overlay():
-    instance = load_instance()
+    instance = load_instance(["513303", "522356", "514549"])
     world = GridWorld(instance)
     fog = FogTwist(radius=4)
     fog.initialize(instance, world)

@@ -1,6 +1,5 @@
 # Part C Move Ordering & Alpha-Beta Pruning Analysis (§7.5, M6.3)
 
-**Group:** Muhammad Waleed Ahmed (513303) | Ahmad Raza (522356) | Ali Hamza (514549)  
 **Experiment:** 210 sampled positions across 30 certified scenarios, depths $2\dots 6$ plies, random ordering seed `20260603`.
 
 ---

@@ -1,0 +1,9 @@
+{
+  "assigned_twists": [
+    "wind_drift",
+    "teleport_tunnels"
+  ],
+  "slip_probability": 0.25,
+  "adversary": "interceptor",
+  "adversary_search_depth": 5
+}

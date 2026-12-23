@@ -205,7 +205,7 @@ def run_oel(output: Path, quick=False, overrides=None):
     fog = run(agent, environment, max_steps=350)
     render_grid_world(canonical, path=reflex.trajectory, name="reflex", title="Canonical reflex trajectory",
                       output_dir=figures, report_copy=False)
-    render_grid_world(canonical, path=fog.trajectory, name="fog", title="Online fog execution",
+    render_grid_world(canonical, path=fog.trajectory, name="fog", title="Stochastic courier execution",
                       output_dir=figures, report_copy=False)
 
     canonical_rows = [row for row in search_rows if row["instance"] == "canonical"]

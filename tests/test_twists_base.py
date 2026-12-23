@@ -50,16 +50,16 @@ def test_build_twist_stack_from_instance():
     world = GridWorld(instance)
     stack = build_twist_stack(instance, world)
 
-    # Instance 432382d9 has fog and one_way_streets
+    # The assigned city has wind drift and teleport tunnels.
     twist_names = [t.name for t in stack.twists]
-    assert "fog_partial_observability" in twist_names
-    assert "one_way_streets" in twist_names
+    assert "wind_drift" in twist_names
+    assert "teleport_tunnels" in twist_names
 
     # Check tools collected
     tools = stack.get_llm_tool_specs()
     tool_names = [t["name"] for t in tools]
-    assert "scan_surroundings" in tool_names
-    assert "check_street_direction" in tool_names
+    assert "inspect_wind" in tool_names
+    assert "list_tunnels" in tool_names
 
 
 def test_twist_stack_with_third_twist():

@@ -69,7 +69,15 @@ class Timetable:
         travel = sum(self.router.cost(a, b) for a, b in zip(points, points[1:]))
         # Allow extra time to survey each drop outside the depot's initial view.
         survey = sum(self.fog and max(abs(a - b) for a, b in zip(self.depot, cell)) > 4 for cell in stops)
-        return travel + 4 * survey
+        gust_buffer = 0
+        wind = self.router.twists.wind
+        if wind is not None:
+            for start, goal in zip(points, points[1:]):
+                leg = self.router.leg(start, goal)
+                exposures = sum(wind.exposed(cell, move, self.router.world)
+                                for cell, move in zip(leg.trajectory or (), leg.plan or ()))
+                gust_buffer += ceil(3 * wind.drift_probability * exposures)
+        return travel + 4 * survey + gust_buffer
 
     def trips(self, from_slot=0, unavailable=(), bay_limits=None):
         settings = self.settings
@@ -165,13 +173,15 @@ class FleetProblem:
             for pid, trip in assigned.items():
                 loads[trip] += self.parcels[pid].size
             tried += len(assigned)
-            for _ in range(steps):
+            for iteration in range(steps + 1):
                 over = [pid for pid, trip in assigned.items() if loads[trip] > self.capacity]
                 if not over:
                     state = "SOLVED" if len(assigned) == len(self.parcels) else "PARTIAL"
                     return ScheduleResult(assigned, state, tried, perf_counter() - started)
                 if len(assigned) - len(over) > len(best):
                     best = {pid: trip for pid, trip in assigned.items() if loads[trip] <= self.capacity}
+                if iteration == steps:
+                    break
                 pid = int(rng.choice(over))
                 size = self.parcels[pid].size
                 loads[assigned[pid]] -= size

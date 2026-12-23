@@ -57,7 +57,7 @@ def make_compact_scenario(
     return Instance(
         id=f"COMPACT-M55-{seed}",
         seed=seed,
-        cms_ids=["513303", "522356", "514549"],
+        cms_ids=["COMPACT-FIXTURE"],
         n=n,
         grid=cells,
         terrain_cost={"road": 3, "grass": 4, "mud": 5, "ford": 7},

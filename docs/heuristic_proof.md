@@ -1,7 +1,6 @@
 # Mathematical Proof of Admissibility and Consistency Analysis (§7.4, M5.2)
 
 **Project:** CS-370 Artificial Intelligence (Fall 2026) Open-Ended Lab  
-**Group:** Muhammad Waleed Ahmed (513303), Ahmad Raza (522356), Ali Hamza (514549)  
 **Heuristic:** Combined Minimum Spanning Tree and Farthest Reach ($h_{\text{comb}}$)
 
 ---

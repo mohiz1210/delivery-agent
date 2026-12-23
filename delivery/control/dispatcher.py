@@ -19,7 +19,7 @@ def tool_schemas(router, risk):
     events = list(risk.settings.disruption_events)
     return [
         _schema("plan_route", "Route the requested stops in order. Stop numbering is one-based.",
-                {"stops": {"type": "array", "minItems": 1, "uniqueItems": True,
+                {"stops": {"type": "array", "minItems": 1,
                            "items": {"type": "integer", "minimum": 1, "maximum": stops}}}),
         _schema("simulate", "Simulate a normal day from a deterministic day seed.",
                 {"day": {"type": "integer", "minimum": 0, "maximum": 999}}),
@@ -42,7 +42,8 @@ def offline_call(text, risk):
                    "vehicle_breakdown": ("break", "fault"), "depot_outage": ("charging", "depot outage"),
                    "rival_swarm": ("swarm",)}
     if any(word in lower for word in ("reschedule", "disruption", "reassign")):
-        event = next((name for name, words in event_terms.items() if any(word in lower for word in words)), None)
+        event = next((name for name, words in event_terms.items()
+                      if name.replace("_", " ") in lower or any(word in lower for word in words)), None)
         return "reschedule", {"day": day, "event": event}
     if any(word in lower for word in ("risk", "probab", "likely", "chance")) or re.search(r"\blate\b", lower):
         evidence = {}
@@ -70,14 +71,18 @@ def dispatch(request, router, risk, client=None, cached_days=None):
         tool, args = offline_call(request, risk)
         provider = "offline rules"
     else:
-        response = client.generate(
-            [{"role": "system", "content": (
-                "You operate a fictional city simulator. Select exactly one available tool. "
-                "Use one-based stop numbers, day 0 by default, and binary evidence. "
-                "An east-corridor congestion question uses congestion=1. "
-                "If unclear, ask for clarification instead of inventing data."
-            )}, {"role": "user", "content": request}], tools=schemas, max_tokens=350,
-        )
+        try:
+            response = client.generate(
+                [{"role": "system", "content": (
+                    "You operate a fictional city simulator. Select exactly one available tool. "
+                    "Use one-based stop numbers, day 0 by default, and binary evidence. "
+                    "For east-corridor risk, call query_risk with target=delay and evidence congestion=1. "
+                    "If unclear, ask for clarification instead of inventing data."
+                )}, {"role": "user", "content": request}], tools=schemas, max_tokens=1024,
+            )
+        except RuntimeError as exc:
+            return {"status": "ERROR", "provider": client.provider, "tool": None,
+                    "error": sanitize_secrets(str(exc)), "stamp": STAMP}
         _, tool, args, _, malformed = parse_llm_action(response)
         provider = client.provider
         if malformed or tool is None:
@@ -140,15 +145,17 @@ def dispatch(request, router, risk, client=None, cached_days=None):
     return {**record, "status": "VERIFIED", "answer": answer, "result": output}
 
 
-REQUESTS = (
-    ("Deliver stop 3 first.", "plan_route", False),
-    ("Plan a route with stop 2 before stop 1.", "plan_route", False),
-    ("Simulate a normal day.", "simulate", False),
-    ("Reschedule day 0 after a road closure.", "reschedule", False),
-    ("Reschedule after a vehicle breakdown on day 0.", "reschedule", False),
-    ("Reschedule after a rush parcel arrives.", "reschedule", False),
-    ("What is the chance of a delay in rain at rush hour?", "query_risk", False),
-    ("Is the east corridor risky now?", "query_risk", False),
-    ("Deliver stop 99 first.", "plan_route", True),
-    ("Reschedule day 0 for an asteroid.", "reschedule", True),
-)
+def benchmark_requests(settings):
+    """Build ten cases using the city's three assigned disruption types."""
+    return (
+        ("Deliver stop 3 first.", "plan_route", {"stops": [3]}, False),
+        ("Plan a route with stop 2 before stop 1.", "plan_route", {"stops": [2, 1]}, False),
+        ("Simulate a normal day.", "simulate", {"day": 0}, False),
+        *((f"Reschedule day 0 after a {event.replace('_', ' ')}.", "reschedule", {"day": 0, "event": event}, False)
+          for event in settings.disruption_events),
+        ("What is the chance of a delay in rain at rush hour?", "query_risk",
+         {"target": "delay", "evidence": {"weather": 1, "rush_hour": 1}}, False),
+        ("Is the east corridor risky now?", "query_risk", {"target": "delay", "evidence": {"congestion": 1}}, False),
+        ("Deliver stop 99 first.", "plan_route", {}, True),
+        ("Reschedule day 0 for an asteroid.", "reschedule", {}, True),
+    )
